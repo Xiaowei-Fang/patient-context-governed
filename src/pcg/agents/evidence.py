@@ -88,6 +88,7 @@ class EvidenceAgent:
         self._meta = {p.name: _front_matter(p.read_text()) for p in corpus_files()}
         self._norm_body = {name: _norm(body) for name, (_, body) in self._meta.items()}
         self._cache: dict[str, list[dict[str, Any]]] = {}
+        self._used: set[str] = set()
 
     def _source_for(self, hit: dict[str, Any]) -> tuple[str, dict[str, str]]:
         """Map a hit to its guidance file. Live hits carry only a document id, so match on the text."""
@@ -122,6 +123,13 @@ class EvidenceAgent:
             self._cache[q] = [h for h in hits if (h.get("metadata_filters") or {}).get("source") != "memory"]
         return self._cache[q]
 
+    def prefetch(self, queries: list[str]) -> list[str]:
+        """Search every not-yet-seen query concurrently; returns the queries that were sent."""
+        todo = [q for q in dict.fromkeys(queries) if q not in self._cache]
+        for q, hits in zip(todo, self.meko.kb_search_many(todo, agent_id=AGENT, limit=3)):
+            self._cache[q] = [h for h in hits if (h.get("metadata_filters") or {}).get("source") != "memory"]
+        return todo
+
     def queries_for(self, view: RoleView, reason: str) -> list[str]:
         qs = [reason]
         for i in view.visible:
@@ -140,11 +148,10 @@ class EvidenceAgent:
         best: dict[str, Citation] = {}
         events = []
         queries = self.queries_for(view, reason)
-        todo = [q for q in queries if q not in self._cache]
-        for q, hits in zip(todo, self.meko.kb_search_many(todo, agent_id=AGENT, limit=3)):
-            self._cache[q] = [h for h in hits if (h.get("metadata_filters") or {}).get("source") != "memory"]
+        self.prefetch(queries)
         for q in queries:
-            cached = q not in todo
+            cached = q in self._used  # an earlier role in this handoff already used this result
+            self._used.add(q)
             hits = self._search(q)
             for h in hits:
                 fname, meta = self._source_for(h)

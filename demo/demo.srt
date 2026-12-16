@@ -1,0 +1,203 @@
+1
+00:00:00,098 --> 00:00:04,641
+When a GP refers a patient, the receiving clinician gets either too little context,
+
+2
+00:00:04,846 --> 00:00:09,988
+or the whole record. The whole record wastes tokens, buries what matters under stale
+
+3
+00:00:10,000 --> 00:00:13,846
+and conflicting entries, and exposes things the patient never agreed to share.
+
+4
+00:00:14,688 --> 00:00:18,942
+Patient Context, Governed fixes this with five agents that share one patient context
+
+5
+00:00:18,954 --> 00:00:22,416
+in Meko. Every patient you will see is synthetic.
+
+6
+00:00:24,198 --> 00:00:26,289
+Ada is being referred to the kidney team.
+
+7
+00:00:27,129 --> 00:00:31,612
+The intake agent read three sources: the GP record, an old hospital letter,
+
+8
+00:00:31,768 --> 00:00:35,638
+and the pharmacy. It wrote twenty-nine facts into Meko memory,
+
+9
+00:00:35,831 --> 00:00:39,364
+scoped to this patient, and stored the canonical context as a versioned Meko
+
+10
+00:00:39,376 --> 00:00:42,489
+artifact. It also caught two problems.
+
+11
+00:00:43,319 --> 00:00:46,576
+An eGFR of fifty-eight from twenty twenty-five is out of date,
+
+12
+00:00:46,828 --> 00:00:49,917
+and the GP and the pharmacy disagree on the metformin dose.
+
+13
+00:00:51,598 --> 00:00:54,435
+The access governor turns the referral task into searches,
+
+14
+00:00:54,627 --> 00:00:57,824
+and Meko returns only the slices that matter: kidney function,
+
+15
+00:00:57,980 --> 00:01:00,048
+diabetes medicines, and allergies.
+
+16
+00:01:00,875 --> 00:01:05,382
+Then the policy decides, fact by fact, for each role, and every decision cites a
+
+17
+00:01:05,394 --> 00:01:11,212
+rule. The GP sees everything. The kidney specialist gets the full medicine list,
+
+18
+00:01:11,404 --> 00:01:14,913
+but the depression diagnosis becomes a one-line note to ask the GP,
+
+19
+00:01:15,070 --> 00:01:17,065
+and the reason for sertraline is withheld.
+
+20
+00:01:18,898 --> 00:01:22,047
+The evidence agent searches a Meko knowledge base of public guidance,
+
+21
+00:01:22,143 --> 00:01:24,727
+from NICE and the BNF, and cites every source.
+
+22
+00:01:25,567 --> 00:01:28,199
+It only searches with facts this role is allowed to see,
+
+23
+00:01:28,451 --> 00:01:30,891
+so withheld information cannot leak through a lookup.
+
+24
+00:01:31,721 --> 00:01:34,978
+It returns reference material, never advice about the patient.
+
+25
+00:01:36,698 --> 00:01:38,910
+Masking matters most when needs collide.
+
+26
+00:01:39,737 --> 00:01:42,730
+Tomasz lives with HIV and asked that only his GP knows.
+
+27
+00:01:43,571 --> 00:01:47,045
+His orthopaedic surgeon sees only that restricted information exists,
+
+28
+00:01:47,225 --> 00:01:49,232
+and to call the GP before prescribing.
+
+29
+00:01:50,074 --> 00:01:54,581
+The pharmacist, who must check drug interactions, sees the antiretroviral tablet but
+
+30
+00:01:54,593 --> 00:01:57,093
+not the diagnosis, and that override is logged.
+
+31
+00:01:57,922 --> 00:01:59,857
+Eleanor disclosed domestic abuse.
+
+32
+00:02:00,699 --> 00:02:04,677
+Every role except the GP gets one instruction: contact her only through the
+
+33
+00:02:04,689 --> 00:02:09,845
+practice. Her refuge address, and an outdated address from an old hospital record,
+
+34
+00:02:10,038 --> 00:02:13,235
+are masked. Allergies are never hidden from anyone.
+
+35
+00:02:14,998 --> 00:02:17,414
+So why did an agent see this, and not that?
+
+36
+00:02:18,241 --> 00:02:21,931
+The audit agent reads the decision trace back from Meko and answers in plain
+
+37
+00:02:21,943 --> 00:02:26,318
+English: rule R-zero-six, the patient's consent record, and the Meko query that
+
+38
+00:02:26,330 --> 00:02:30,333
+found the fact. The matrix shows every fact against every role,
+
+39
+00:02:30,513 --> 00:02:32,268
+including what retrieval left out.
+
+40
+00:02:33,998 --> 00:02:39,008
+Now the learning loop. The GP confirms metformin five hundred milligrams twice
+
+41
+00:02:39,020 --> 00:02:42,975
+daily, and a kidney specialist asks to always see the eGFR trend.
+
+42
+00:02:43,804 --> 00:02:46,604
+Both are stored in Meko and promoted to shared knowledge.
+
+43
+00:02:47,434 --> 00:02:51,364
+On the next run every agent applies them: the conflict is resolved for all three
+
+44
+00:02:51,376 --> 00:02:55,114
+roles, and specialists now see the trend, fifty-eight, forty-seven,
+
+45
+00:02:55,282 --> 00:02:56,082
+forty-one.
+
+46
+00:03:02,498 --> 00:03:08,181
+Finally, the numbers. Across five synthetic handoffs, Meko slices use seventy-seven
+
+47
+00:03:08,193 --> 00:03:11,931
+percent fewer tokens than pasting in the whole record, with the same need-to-know
+
+48
+00:03:11,943 --> 00:03:15,200
+completeness, zero leaked restricted items instead of nineteen,
+
+49
+00:03:15,297 --> 00:03:17,460
+and no out-of-date values without a warning.
+
+50
+00:03:18,289 --> 00:03:22,051
+Patient Context, Governed: the right context, for the right clinician,
+
+51
+00:03:22,220 --> 00:03:23,434
+with a reason for everything.

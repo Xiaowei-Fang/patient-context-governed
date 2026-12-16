@@ -1,0 +1,61 @@
+{
+ "file": "demo.mp4",
+ "duration_s": 204.3,
+ "width": 1280,
+ "height": 720,
+ "video_codec": "h264",
+ "audio_streams": 1,
+ "audio_codec": "aac",
+ "mean_volume_db": -17.3,
+ "size_mb": 13.1,
+ "tts": "edge-tts",
+ "checks": {
+  "under_5_min": true,
+  "is_720p": true,
+  "has_audio": true,
+  "volume_ok": true
+ },
+ "ok": true,
+ "scenes": [
+  {
+   "id": "problem",
+   "start_s": 0.0,
+   "narration_s": 24.1
+  },
+  {
+   "id": "intake",
+   "start_s": 24.1,
+   "narration_s": 27.5
+  },
+  {
+   "id": "governor",
+   "start_s": 51.5,
+   "narration_s": 27.2
+  },
+  {
+   "id": "evidence",
+   "start_s": 78.8,
+   "narration_s": 17.8
+  },
+  {
+   "id": "masking",
+   "start_s": 96.6,
+   "narration_s": 38.3
+  },
+  {
+   "id": "audit",
+   "start_s": 134.9,
+   "narration_s": 19.0
+  },
+  {
+   "id": "learning",
+   "start_s": 153.9,
+   "narration_s": 23.6
+  },
+  {
+   "id": "metrics",
+   "start_s": 182.4,
+   "narration_s": 22.7
+  }
+ ]
+}

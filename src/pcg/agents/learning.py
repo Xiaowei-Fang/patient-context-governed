@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from ..meko import MekoClient, memory_text
+from ..meko.client import _as_list
 from ..models import Learning, Role
 from ..trace import TraceRecorder
 
@@ -60,6 +61,7 @@ class LearningAgent:
             trace.step(AGENT, input=f"Clinician feedback from {learning.author}", output=f"Stored learning {learning.id}",
                        reasoning="Stored as a Meko memory and promoted to shared datapack knowledge so every agent "
                                  "reuses it on the next run.", plan=["memory_add", "memory_promote"], events=[])
+            trace.send_steps()
         return learning
 
     def load(self, patient_id: str, trace: TraceRecorder | None = None) -> list[Learning]:
@@ -69,9 +71,11 @@ class LearningAgent:
         # 1. Promoted learnings: shared datapack knowledge, readable by every agent.
         hits = [h for h in self.meko.memory_get_promoted() if h.get("agent_id") in (None, FEEDBACK_AGENT)]
         # 2. Learnings whose promotion did not happen (still private to the feedback namespace).
-        for run in (patient_id, GLOBAL_RUN):
-            hits += self.meko.memory_search("learning clinician correction preference", agent_id=FEEDBACK_AGENT,
-                                            run_id=run, limit=50)
+        q = "learning clinician correction preference"
+        for resp in self.meko.call_many("memory_search", [{"query": q, "run_id": run, "limit": 50}
+                                                          for run in (patient_id, GLOBAL_RUN)],
+                                        agent_id=FEEDBACK_AGENT):
+            hits += _as_list(resp)
         for h in hits:
             lr = _parse(h)
             if not lr or lr.patient_id not in (None, patient_id):

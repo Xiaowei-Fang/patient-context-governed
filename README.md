@@ -8,7 +8,7 @@ When a GP refers a patient, the receiving clinician usually gets either too litt
 
 **Patient Context, Governed** is a multi-agent handoff system that uses **[Meko](https://mekodata.ai)** as its shared context layer. Five agents build one patient context in a Meko datapack, retrieve only the slices a handoff needs, show each role (GP, specialist, pharmacist) only what it is allowed to see, explain every hidden field, and remember clinician corrections for next time.
 
-**Demo video (under 5 minutes, generated automatically):** [`demo/demo.mp4`](demo/demo.mp4) · YouTube: _link added at submission_
+**Demo video (3:24, generated automatically on live Meko: synthetic voice, subtitles, no human recording):** [`demo/demo.mp4`](demo/demo.mp4) · YouTube: _link added at submission_
 
 ![Three-role handoff view](docs/screenshots/handoff.png)
 

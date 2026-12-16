@@ -85,6 +85,38 @@ def audio_duration(path: Path) -> float:
 
 
 # ----------------------------------------------------------- subtitles ---
+def restore_punctuation(words: list[tuple[float, float, str]], text: str) -> list[tuple[float, float, str]]:
+    """TTS word boundaries drop punctuation; give each narration token (with its punctuation) the timing of
+    the boundary words that fall inside it, so cues can split on sentence ends and read naturally."""
+    import re
+
+    tokens = text.split()
+    norm, owner = "", []  # normalised narration characters and the token each one belongs to
+    for i, tok in enumerate(tokens):
+        for ch in re.sub(r"[^a-z0-9]", "", tok.lower()):
+            norm += ch
+            owner.append(i)
+    times: dict[int, list[float]] = {}
+    cursor = 0
+    for a, b, w in words:
+        nw = re.sub(r"[^a-z0-9]", "", w.lower())
+        pos = norm.find(nw, cursor) if nw else -1
+        if pos < 0:
+            continue
+        cursor = pos + len(nw)
+        for idx in {owner[pos], owner[cursor - 1]}:
+            t = times.setdefault(idx, [a, b])
+            t[0], t[1] = min(t[0], a), max(t[1], b)
+    if len(times) < len(tokens) * 0.8:  # alignment failed: keep the raw words
+        return words
+    out, last = [], 0.0
+    for i, tok in enumerate(tokens):
+        a, b = times.get(i, [last, last + 0.2])
+        out.append((a, b, tok))
+        last = b
+    return out
+
+
 def cues(words: list[tuple[float, float, str]], offset: float, max_chars: int = 84) -> list[tuple[float, float, str]]:
     """Group words into readable subtitle cues (<= max_chars, split after sentence ends)."""
     out: list[tuple[float, float, str]] = []
@@ -95,7 +127,8 @@ def cues(words: list[tuple[float, float, str]], offset: float, max_chars: int = 
             out.append((cur[0][0] + offset, cur[-1][1] + offset, " ".join(x[2] for x in cur)))
             cur = []
         cur.append(w)
-        if w[2].endswith((".", "?", "!")) and len(" ".join(x[2] for x in cur)) > 30:
+        cur_len = len(" ".join(x[2] for x in cur))
+        if (w[2].endswith((".", "?", "!")) and cur_len > 30) or (w[2].endswith((",", ":")) and cur_len > 55):
             out.append((cur[0][0] + offset, cur[-1][1] + offset, " ".join(x[2] for x in cur)))
             cur = []
     if cur:
@@ -276,12 +309,42 @@ def self_check(out: Path, dry: bool) -> dict:
     return report
 
 
+def remux(spec: dict, out: Path, dry: bool) -> int:
+    """Rebuild narration, subtitles and the final MP4 over the last screen recording (no new Meko calls)."""
+    video = WORK / "video" / "screen.mp4"
+    prev = json.loads((ROOT / "demo" / "video_check.json").read_text())
+    starts = {x["id"]: x["start_s"] for x in prev["scenes"]}
+    budget = {x["id"]: x["narration_s"] for x in prev["scenes"]}
+    clips, all_cues = [], []
+    (WORK / "audio").mkdir(parents=True, exist_ok=True)
+    for s in spec["scenes"]:
+        mp3 = WORK / "audio" / f"{s['id']}.mp3"
+        w = _tts_dry(s["narration"], mp3) if dry else asyncio.run(_tts_edge(s["narration"], spec["voice"], mp3))
+        w = restore_punctuation(w, s["narration"])
+        if audio_duration(mp3) > budget[s["id"]] + 0.3:
+            raise RuntimeError(f"narration for {s['id']} no longer fits its recorded scene; run a full render")
+        clips.append(mp3)
+        all_cues += cues(w, starts[s["id"]])
+    srt = ROOT / "demo" / "demo.srt"
+    write_srt(all_cues, srt)
+    mux(video, clips, [starts[s["id"]] for s in spec["scenes"]], srt, out)
+    report = self_check(out, dry)
+    report["scenes"] = prev["scenes"]
+    (ROOT / "demo" / "video_check.json").write_text(json.dumps(report, indent=1))
+    print(json.dumps({k: v for k, v in report.items() if k != "scenes"}, indent=1))
+    return 0 if report["ok"] else 1
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-tts", action="store_true", help="silent placeholder audio (offline pipeline test)")
     ap.add_argument("--out", default=str(ROOT / "demo" / "demo.mp4"))
+    ap.add_argument("--remux", action="store_true",
+                    help="reuse the last screen recording and scene starts; redo narration, subtitles and mux")
     args = ap.parse_args()
     spec = load_scenes()
+    if args.remux:
+        return remux(spec, Path(args.out), args.dry_tts)
     if WORK.exists():
         shutil.rmtree(WORK)
     (WORK / "audio").mkdir(parents=True)
@@ -291,6 +354,8 @@ def main() -> int:
     for s in spec["scenes"]:
         mp3 = WORK / "audio" / f"{s['id']}.mp3"
         w = _tts_dry(s["narration"], mp3) if args.dry_tts else asyncio.run(_tts_edge(s["narration"], spec["voice"], mp3))
+        w = restore_punctuation(w, s["narration"])
+        (WORK / "audio" / f"{s['id']}.words.json").write_text(json.dumps(w))
         clips.append(mp3)
         words.append(w)
         durations.append(audio_duration(mp3) + PAD_S)
@@ -301,8 +366,9 @@ def main() -> int:
     state = Path(tempfile.mkdtemp(prefix="pcg-demo-"))
     port = _free_port()
     env = {**os.environ, "PCG_STATE_DIR": str(state)}
+    log = (WORK / "server.log").open("w")
     server = subprocess.Popen([sys.executable, "-m", "pcg.cli", "serve", "--port", str(port)], env=env,
-                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                              stdout=log, stderr=subprocess.STDOUT)
     try:
         base = f"http://127.0.0.1:{port}"
         for _ in range(60):
@@ -313,13 +379,24 @@ def main() -> int:
                 time.sleep(0.5)
         import urllib.request
 
+        def fetch(req: "str | urllib.request.Request") -> None:
+            for attempt in range(3):  # live Meko can fail transiently; the server log has details
+                try:
+                    urllib.request.urlopen(req, timeout=300).read()
+                    return
+                except Exception as e:  # noqa: BLE001
+                    print(f"  warm-up retry {attempt + 1}: {e}")
+                    time.sleep(5)
+            raise RuntimeError(f"warm-up failed, see {WORK / 'server.log'}")
+
         for pid in ("SYN-P001", "SYN-P002", "SYN-P005"):  # warm up so the recording never waits on intake
-            urllib.request.urlopen(f"{base}/case/{pid}", timeout=120).read()
-        urllib.request.urlopen(urllib.request.Request(f"{base}/case/SYN-P001/learning/reset", method="POST"),
-                               timeout=120).read()
+            fetch(f"{base}/case/{pid}")
+            fetch(f"{base}/case/{pid}/audit")
+        fetch(urllib.request.Request(f"{base}/case/SYN-P001/learning/reset", method="POST"))
         video, starts = record(spec, durations, base, WORK / "video")
     finally:
         server.terminate()
+        log.close()
 
     # 3. subtitles
     all_cues = [c for w, st in zip(words, starts) for c in cues(w, st)]

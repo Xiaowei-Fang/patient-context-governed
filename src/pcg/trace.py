@@ -60,6 +60,7 @@ class TraceRecorder:
         self._dir = state_dir / "traces"
         self._dir.mkdir(parents=True, exist_ok=True)
         self._conversation_id: str | None = None
+        self._pending: list[dict[str, Any]] = []
 
     @property
     def conversation_id(self) -> str:
@@ -78,26 +79,36 @@ class TraceRecorder:
 
     def step(self, agent: str, input: str, output: str, reasoning: str, plan: list[str],
              events: list[TraceEvent]) -> None:
-        """Write one agent step to Meko as a conversation message (decision trace)."""
+        """Queue one agent step as a Meko conversation message (decision trace); sent by ``flush``."""
         counts: dict[str, int] = {}
         for e in events:
             counts[e.type] = counts.get(e.type, 0) + 1
         # Meko requires messages to carry the conversation's own agent_id, so the step's agent goes in
         # the text and metadata of a message on the audit agent's trace conversation.
-        self.meko.conversation_add_message(
-            self.conversation_id, agent_id=TRACE_AGENT, input=f"[{agent}] {input}", output=output,
-            reasoning=reasoning, plan=plan,
-            metadata={"step_agent": agent, "run_id": self.run_id, "event_counts": counts,
-                      "event_ids": [e.id for e in events][:200]},
-            seed=f"{self.run_id}-{agent}-{len(self.events)}",
-        )
+        n = len(self._pending)
+        self._pending.append({
+            "input": f"[{n + 1:02d} {agent}] {input}", "output": output, "reasoning": reasoning, "plan": plan,
+            "metadata": {"step": n + 1, "step_agent": agent, "run_id": self.run_id, "event_counts": counts,
+                         "event_ids": [e.id for e in events][:200]},
+            "seed": f"{self.run_id}-{agent}-{len(self.events)}",
+        })
+
+    def send_steps(self) -> None:
+        """Write the queued steps concurrently (each carries its step number, so order is recoverable)."""
+        if not self._pending:
+            return
+        cid = self.conversation_id
+        self.meko.call_many("conversation_add_message",
+                            [{"conversation_id": cid, **m} for m in self._pending], agent_id=TRACE_AGENT)
+        self._pending.clear()
 
     @property
     def path(self) -> Path:
         return self._dir / f"{self.patient_id}.jsonl"
 
     def flush(self) -> str:
-        """Append events to the local JSONL and store the run's trace as a Meko artifact."""
+        """Send queued steps, append events to the local JSONL and store the run's trace as a Meko artifact."""
+        self.send_steps()
         with self.path.open("a") as fh:
             for e in self.events:
                 fh.write(e.model_dump_json() + "\n")
