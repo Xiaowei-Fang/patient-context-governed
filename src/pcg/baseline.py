@@ -171,7 +171,20 @@ def write_outputs(result: dict[str, Any], out_dir: Path | None = None) -> list[P
     (out / "baseline.md").write_text(md)
     paths = [out / "baseline.json", out / "baseline.md"]
     paths.append(plot(result, out / "baseline.png"))
+    readme = REPO_ROOT / "README.md"
+    if out_dir is None and readme.exists():
+        update_readme(readme, md)
     return paths
+
+
+def update_readme(readme: Path, md: str) -> None:
+    """Replace the metrics block in the README so the numbers there are always the measured ones."""
+    text = readme.read_text()
+    a, b = "<!-- metrics:start -->", "<!-- metrics:end -->"
+    if a in text and b in text:
+        pre, rest = text.split(a, 1)
+        post = rest.split(b, 1)[1]
+        readme.write_text(f"{pre}{a}\n{md}{b}{post}")
 
 
 def to_markdown(r: dict[str, Any]) -> str:
