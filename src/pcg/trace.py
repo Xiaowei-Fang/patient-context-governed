@@ -26,6 +26,9 @@ EventType = Literal[
     "evidence", "query_blocked", "correction", "learning_applied", "token_usage",
 ]
 
+#: Owner of the Meko conversation that stores each run's decision trace.
+TRACE_AGENT = "audit-agent"
+
 ACTION_TO_EVENT: dict[str, EventType] = {
     "show": "disclose", "show_redacted": "redact", "summarize": "summarize", "mask": "mask",
 }
@@ -62,7 +65,7 @@ class TraceRecorder:
     def conversation_id(self) -> str:
         if self._conversation_id is None:
             self._conversation_id = self.meko.conversation_create(
-                agent_id="audit-agent", title=f"Decision trace {self.patient_id} {self.run_id}",
+                agent_id=TRACE_AGENT, title=f"Decision trace {self.patient_id} {self.run_id}",
                 session_id=f"trace-{self.patient_id}-{self.run_id}",
                 metadata={"patient_id": self.patient_id, "run_id": self.run_id, "synthetic": True},
             )
@@ -79,9 +82,13 @@ class TraceRecorder:
         counts: dict[str, int] = {}
         for e in events:
             counts[e.type] = counts.get(e.type, 0) + 1
+        # Meko requires messages to carry the conversation's own agent_id, so the step's agent goes in
+        # the text and metadata of a message on the audit agent's trace conversation.
         self.meko.conversation_add_message(
-            self.conversation_id, agent_id=agent, input=input, output=output, reasoning=reasoning, plan=plan,
-            metadata={"run_id": self.run_id, "event_counts": counts, "event_ids": [e.id for e in events][:200]},
+            self.conversation_id, agent_id=TRACE_AGENT, input=f"[{agent}] {input}", output=output,
+            reasoning=reasoning, plan=plan,
+            metadata={"step_agent": agent, "run_id": self.run_id, "event_counts": counts,
+                      "event_ids": [e.id for e in events][:200]},
             seed=f"{self.run_id}-{agent}-{len(self.events)}",
         )
 

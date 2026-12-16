@@ -49,11 +49,11 @@ Token reduction with Meko slices: **79%**.
 
 | Agent | What it does | Meko tools it uses |
 |---|---|---|
-| **Intake** | Normalises a multi-source synthetic record (GP export, hospital letters, pharmacy) into classified, source-attributed facts; flags stale labs, dose conflicts, contradictory allergies and outdated addresses. | `memory_add` (one memory per fact, scoped by `run_id` = patient), `artifact_put` (canonical context), `conversation_add_message` (trace) |
+| **Intake** | Normalises a multi-source synthetic record (GP export, hospital letters, pharmacy) into classified, source-attributed facts; flags stale labs, dose conflicts, contradictory allergies and outdated addresses. | `memory_add` (one memory per fact, in the patient's own Meko conversation), `artifact_put` (canonical context), `conversation_add_message` (trace) |
 | **Access governor** | Turns the handoff task into sub-queries, retrieves only relevant slices, adds the complete safety lists (allergies, current medicines, active problems), then applies the ordered access policy per role. Every decision cites a rule. | `memory_search`, `artifact_get`, `conversation_add_message` |
 | **Evidence** | Searches a knowledge base of paraphrased public guidance (NICE, BNF, MHRA, GMC) and cites the source. Never queries with facts withheld from the role, so restricted data cannot leak through a lookup. | `knowledgebase_upload_document`, `knowledgebase_document_status`, `knowledgebase_search` |
 | **Audit** | Reads the decision trace back from Meko and answers "why did this role see this, and not that?" for every fact and role, in plain English, with rule id, consent record, the Meko query that found the fact and any learning that changed it. | `artifact_get`, `conversation_add_message` |
-| **Learning loop** | Stores a clinician's correction (a field) or preference (e.g. "always show me the eGFR trend") and promotes it to shared datapack knowledge, so every agent applies it on the next run, for every role or every patient as scoped. | `memory_add`, `memory_promote`, `memory_search`, `memory_delete_all` (demo reset) |
+| **Learning loop** | Stores a clinician's correction (a field) or preference (e.g. "always show me the eGFR trend") and promotes it to shared datapack knowledge, so every agent applies it on the next run, for every role or every patient as scoped. | `memory_add`, `memory_promote`, `memory_get_all(promoted=True)`, `memory_search`, `memory_delete_all` (demo reset) |
 
 ## Where Meko is used
 
@@ -118,7 +118,7 @@ Other commands: `pcg handoff SYN-P001`, `pcg audit SYN-P002 "Why can't the speci
 2. `cp .env.example .env`, then set `MEKO_MODE=live` and `MEKO_API_KEY=...` (or export them). Credentials are read only from the environment and never committed.
 3. `pcg meko-check` lists the MCP tools and creates the datapack `pcg-contextcon-demo`; then `pcg serve` as before.
 
-Nothing else changes: the same agents run against the real Meko over MCP.
+Nothing else changes: the same agents run against the real Meko over MCP. The results, screenshots and demo video in this repo were produced against live Meko (`mcp.mekodata.ai`).
 
 ### Using the same datapack from Claude
 
@@ -188,13 +188,15 @@ Choices made without asking, recorded so reviewers can see the reasoning.
 2. **One client, two transports.** `MEKO_MODE=mock` swaps in an offline transport that accepts the same tool names and arguments, so tests and a first look need no key or network. `MEKO_MODE=live` uses real Meko; agent code is identical.
 3. **Deterministic agents, no LLM in the loop.** Governance must be reproducible and testable, and judges can run everything without a model key. The output of the governor is exactly the context an LLM would receive, which is what the baseline measures.
 4. **Policy as data.** Access rules live in YAML with ids and reasons, so clinicians and reviewers can read and change them without code.
-5. **One memory per fact, scoped by patient.** Facts are written with `run_id` = patient id in a shared `agent_id` namespace, so any agent can retrieve a patient's slices and nothing crosses patients. The canonical structured context is also stored as an artifact, so complete safety lists never depend on a top-k search.
-6. **Learnings are promoted memories.** Corrections and preferences use Meko's memory promotion so they become shared datapack knowledge, matching Meko's "Learnings" concept.
+5. **One memory per fact, scoped by patient.** Facts are written in a shared `agent_id` namespace, one Meko conversation per patient, and searches filter on that conversation's `run_id`, so any agent can retrieve a patient's slices and nothing crosses patients. The canonical structured context is also stored as an artifact, so complete safety lists never depend on a top-k search.
+6. **Learnings are promoted memories.** Corrections and preferences use Meko's memory promotion so they become shared datapack knowledge, matching Meko's "Learnings" concept. Promotion moves a memory out of the private store, so agents read learnings back with `memory_get_all(promoted=True)`. Meko has no "un-promote", so the demo reset ignores learnings older than the reset time instead of deleting them; they stay in the datapack as history.
 7. **Evidence never searches with withheld facts.** Retrieval is itself a disclosure channel, so evidence queries are built only from what the role may see, and each blocked fact is logged.
 8. **Masked items don't reveal their category to the receiver.** The receiver sees "[MASKED problem]" and the rule's reason; the category is visible only in the audit view.
 9. **Web UI over CLI for the demo, both provided.** A browser UI records cleanly for the video; the CLI covers every feature for scripting.
 10. **Fully automated video.** `demo/make_video.py` records the UI with headless Chrome, narrates with neural TTS (edge-tts), burns in subtitles from the TTS word timings and self-checks duration, resolution and audio. No human voice or face.
-11. **Token counts** use `tiktoken` `cl100k_base` when available (`pip install -e ".[tokens]"`), else a documented word-piece approximation; the tokenizer used is printed with the results.
+11. **Adapted to the live server, verified 2026-12-16.** Running against real Meko showed four things the docs did not spell out, and the client handles each in one place (`src/pcg/meko/client.py`, `live.py`): almost every tool requires a `conversation_id` (the client opens a session conversation and injects it); `metadata` must be sent as a JSON string; `run_id` must be a UUID and is bound to the conversation of the write (so each patient gets its own Meko conversation, mapped in `.pcg_state/meko_runs.json`); and conversation messages must carry the conversation's own `agent_id` (the decision trace is written as the audit agent, with the step's agent in the message). The offline mock follows the same rules where it matters, and `tests/test_meko_live_shape.py` pins the wire format.
+12. **Each distinct query is searched once per handoff.** The three roles share sub-queries, so the governor and evidence agents reuse a result within one handoff instead of spending Meko search quota three times; the trace marks reused results.
+13. **Token counts** use `tiktoken` `cl100k_base` when available (`pip install -e ".[tokens]"`), else a documented word-piece approximation; the tokenizer used is printed with the results.
 
 ## Limitations
 

@@ -69,21 +69,58 @@ def ensure_corpus(meko: MekoClient, state_dir: Path) -> dict[str, str]:
     return reg
 
 
+def _norm(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def hit_text(hit: dict[str, Any]) -> str:
+    """Passage text of a knowledge-base hit (live: ``chunk_text``; mock: ``content``)."""
+    return str(hit.get("chunk_text") or hit.get("content") or hit.get("text") or "")
+
+
+def hit_score(hit: dict[str, Any]) -> float:
+    return float(hit.get("score") or hit.get("rerank_score") or hit.get("relevance") or 0)
+
+
 class EvidenceAgent:
     def __init__(self, meko: MekoClient) -> None:
         self.meko = meko
         self._meta = {p.name: _front_matter(p.read_text()) for p in corpus_files()}
+        self._norm_body = {name: _norm(body) for name, (_, body) in self._meta.items()}
+        self._cache: dict[str, list[dict[str, Any]]] = {}
 
     def _source_for(self, hit: dict[str, Any]) -> tuple[str, dict[str, str]]:
+        """Map a hit to its guidance file. Live hits carry only a document id, so match on the text."""
         name = str(hit.get("filename") or (hit.get("document") or {}).get("filename") or "")
         if name in self._meta:
             return name, self._meta[name][0]
-        content = str(hit.get("content") or hit.get("text") or "")
-        probe = content.strip()[:80]
-        for fname, (meta, body) in self._meta.items():
-            if probe and probe in body:
-                return fname, meta
+        # The live chunker prefixes passages with "Section: <heading>"; drop such lines and front matter.
+        _, body = _front_matter(hit_text(hit))
+        body = "\n".join(line for line in body.splitlines() if not line.startswith("Section:"))
+        probe = _norm(body)
+        if probe:
+            for size in (80, 40):
+                window = probe[len(probe) // 3: len(probe) // 3 + size]
+                for fname, nb in self._norm_body.items():
+                    if len(window) >= 20 and window in nb:
+                        return fname, self._meta[fname][0]
+            words = set(probe.split())
+            best, score = None, 0.0
+            for fname, nb in self._norm_body.items():
+                s = len(words & set(nb.split())) / (len(words) or 1)
+                if s > score:
+                    best, score = fname, s
+            if best and score >= 0.7:
+                return best, self._meta[best][0]
         return name or "unknown", {}
+
+    def _search(self, q: str) -> list[dict[str, Any]]:
+        """knowledgebase_search, once per distinct query in a handoff. Promoted clinician learnings also live
+        in the knowledge base on the real server; they are not guidance, so they are skipped here."""
+        if q not in self._cache:
+            hits = self.meko.kb_search(q, agent_id=AGENT, limit=3)
+            self._cache[q] = [h for h in hits if (h.get("metadata_filters") or {}).get("source") != "memory"]
+        return self._cache[q]
 
     def queries_for(self, view: RoleView, reason: str) -> list[str]:
         qs = [reason]
@@ -104,18 +141,22 @@ class EvidenceAgent:
         events = []
         queries = self.queries_for(view, reason)
         for q in queries:
-            hits = self.meko.kb_search(q, agent_id=AGENT, limit=3)
+            cached = q in self._cache
+            hits = self._search(q)
             for h in hits:
                 fname, meta = self._source_for(h)
-                score = float(h.get("score") or h.get("relevance") or 0)
-                content = str(h.get("content") or h.get("text") or "")
-                _, body = _front_matter(content)
+                if fname == "unknown":
+                    continue
+                score = hit_score(h)
+                _, body = _front_matter(hit_text(h))
+                body = "\n".join(line for line in body.splitlines() if not line.startswith("Section:"))
                 snippet = " ".join(body.split())[:420]
                 if fname not in best or score > best[fname].score:
                     best[fname] = Citation(meta.get("title", fname), meta.get("source", ""), meta.get("url", ""),
                                            snippet, q, score)
             events.append(trace.add(AGENT, "evidence", role=view.role, meko_tool="knowledgebase_search",
-                                    reason=f"query: {q}", data={"query": q, "hits": len(hits)}))
+                                    reason=f"query: {q}" + (" (reused result from this handoff)" if cached else ""),
+                                    data={"query": q, "hits": len(hits), "cached": cached}))
         ranked = sorted(best.values(), key=lambda c: -c.score)
         floor = ranked[0].score * 0.35 if ranked else 0.0
         cites = [c for c in ranked if c.score >= floor][:top_k]
