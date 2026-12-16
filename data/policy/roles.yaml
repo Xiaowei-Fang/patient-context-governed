@@ -42,6 +42,7 @@ classes:
   pregnancy:        {summary: "Pregnancy status recorded."}
   confidential_adolescent: {summary: "Confidential adolescent consultation on record."}
   social:           {summary: "Social history held by GP."}
+  consent_refused:  {label: "Restricted information", summary: "Some information is withheld at the patient's request. Contact the GP if it may affect this referral (e.g. before prescribing or surgery)."}
 
 # Ordered rules: the first rule that matches decides. Every decision cites
 # its rule id and reason in the audit trace.
@@ -75,6 +76,7 @@ rules:
   - id: R-06-CONSENT-REFUSED
     when: {consent_refused: true}
     action: summarize
+    summary_class: consent_refused
     reason: "Patient has refused consent to share this category with this role."
 
   - id: R-07-SPECIALIST-MEDS

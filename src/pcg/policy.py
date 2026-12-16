@@ -27,6 +27,7 @@ class Rule:
     reason: str
     when: dict[str, Any]
     redact_only_if_sensitive: bool = False
+    summary_class: str | None = None  # use this class's summary text instead of the fact's own
 
 
 @dataclass
@@ -101,7 +102,7 @@ class Policy:
             return False
         if "not_class" in w and set(w["not_class"]) & set(fact.classes):
             return False
-        if "flag" in w and w["flag"] not in (fact.flags + dflags):
+        if "flag" in w and w["flag"] not in fact.flags:
             return False
         if w.get("consent_refused") and not refused:
             return False
@@ -113,19 +114,22 @@ class Policy:
         if action == "show_redacted":
             detail = "[withheld]" if fact.detail else None
         elif action == "summarize":
-            cls = sens[0]
-            label = f"Restricted ({cls.replace('_', ' ')})"
-            value = self.classes.get(cls, {}).get("summary", "Restricted information exists; ask the GP.")
+            cls = rule.summary_class or sens[0]
+            spec = self.classes.get(cls, {})
+            label = spec.get("label") or f"Restricted ({cls.replace('_', ' ')})"
+            value = spec.get("summary", "Restricted information exists; ask the GP.")
             detail = None
         elif action == "mask":
-            label, value, detail = f"[MASKED: {sens[0].replace('_', ' ')}]", "", None
+            # The receiving role sees only that an item of this kind was withheld and why;
+            # the sensitive category itself is visible only in the audit view.
+            label, value, detail = f"[MASKED {fact.kind}]", "", None
         return Decision(fact.id, role, action, rule.id, rule.reason, label, value, detail,
                         list(fact.classes), [c.id for c in refused])
 
 
 def _parse(raw: dict[str, Any]) -> Policy:
-    rules = [Rule(r["id"], r["action"], r["reason"], r.get("when") or {}, bool(r.get("redact_only_if_sensitive")))
-             for r in raw["rules"]]
+    rules = [Rule(r["id"], r["action"], r["reason"], r.get("when") or {}, bool(r.get("redact_only_if_sensitive")),
+                  r.get("summary_class")) for r in raw["rules"]]
     ids = [r.id for r in rules]
     if len(ids) != len(set(ids)):
         raise ValueError("duplicate rule ids in policy")

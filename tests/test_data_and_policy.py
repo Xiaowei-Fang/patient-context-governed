@@ -70,9 +70,9 @@ def test_consent_refusal_beats_specialist_med_rule() -> None:
 
 
 def test_do_not_disclose_address_masked_for_specialist() -> None:
-    f = _fact(kind="contact", label="Address", value="somewhere", classes=["contact"])
+    f = _fact(kind="contact", label="Address", value="somewhere", classes=["contact"], flags=["do_not_disclose_address"])
     d = load_policy().decide(f, "specialist", [], ["do_not_disclose_address"])
-    assert d.action == "mask" and d.rule_id == "R-03-ADDRESS-DND"
+    assert d.action == "mask" and d.rule_id == "R-03-ADDRESS-DND" and d.label == "[MASKED contact]"
 
 
 def test_pregnancy_shared_but_termination_masked() -> None:

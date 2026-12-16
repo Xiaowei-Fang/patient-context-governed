@@ -97,6 +97,22 @@ class PatientContext(BaseModel):
         raise KeyError(fact_id)
 
 
+class Learning(BaseModel):
+    """A clinician correction or preference, stored in Meko and reused by every agent."""
+
+    id: str
+    kind: Literal["field_correction", "preference"]
+    patient_id: str | None = None  # None = applies to every patient (a preference)
+    target: str  # fact label for corrections (e.g. "Metformin"); lab test or topic for preferences
+    value: str | None = None  # corrected value
+    preference: str | None = None  # e.g. "show_trend"
+    roles: list[Role] = Field(default_factory=lambda: list(ROLES))
+    author: str = "clinician"
+    reason: str = ""
+    created: str = ""
+    memory_id: str | None = None
+
+
 def patients_dir() -> Path:
     return DATA_DIR / "patients"
 

@@ -1,0 +1,21 @@
+# Clinical query expansion used by the Access governor and Evidence agent when
+# they turn a handoff task into Meko searches. Real Meko search is semantic,
+# but explicit expansion keeps retrieval predictable and works in mock mode too.
+kidney: [eGFR, creatinine, ACR, potassium, CKD, renal]
+renal: [eGFR, creatinine, ACR, CKD]
+diabetes: [HbA1c, metformin, empagliflozin, SGLT2, diabetes]
+medicines: [medication, dose, tablet, daily, inhaler, implant]
+prescribing: [allergy, medication, dose, pregnant, interaction, eGFR, ALT]
+allergies: [allergy, allergic, reaction, anaphylaxis]
+bloods: [haemoglobin, eGFR, ALT, CRP, white cell, potassium]
+conditions: [problem, active, diagnosis]
+skin: [acne, dermatology, lymecycline, benzoyl, retinoid]
+asthma: [asthma, inhaler, salbutamol, beclometasone, peak flow, wheeze, steroids]
+exposures: [smoking, vaping, cannabis, substance, dust]
+triggers: [dust, mite, smoking, vaping, allergy]
+disease activity: [CRP, swollen, stiffness, flare]
+dmard: [methotrexate, folic acid, sulfasalazine]
+monitoring: [ALT, white cell, CRP, eGFR]
+contact: [address, phone, safeguarding, contact]
+pre-operative: [medication, allergy, haemoglobin, eGFR, naproxen, anticoagulant]
+conditions relevant: [problem, active, diagnosis]
