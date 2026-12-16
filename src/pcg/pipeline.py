@@ -40,6 +40,9 @@ def run_handoff(patient_id: str, roles: tuple[Role, ...] = ROLES, meko: MekoClie
     evidence: dict[str, list[Citation]] = {}
     for role in roles:
         views[role] = gov.build_view(ctx, role, trace, learnings)
+    # one concurrent knowledge-base round for every role's queries, then cite per role
+    ev.prefetch([q for role in roles for q in ev.queries_for(views[role], ctx.handoff.reason)])
+    for role in roles:
         evidence[role] = ev.run(views[role], ctx.handoff.reason, trace)
     artifact = trace.flush()
     return HandoffResult(ctx, views, evidence, trace.run_id, artifact, learnings)

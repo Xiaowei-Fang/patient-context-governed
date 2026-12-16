@@ -1,6 +1,6 @@
 # Demo script: Patient Context, Governed: governed multi-agent patient handoff on Meko
 
-Verbatim English narration for the < 5 minute demo video. The video is generated automatically (`python demo/make_video.py`): screen recording of the web UI, synthetic voice (TTS), burned-in subtitles. Nobody records, appears or speaks. All patients are synthetic.
+Verbatim English narration for the < 5 minute demo video. The video is generated automatically (`python demo/make_video.py`): screen recording of the web UI, synthetic voice (TTS), burned-in subtitles. All patients are synthetic.
 
 Total: 508 words (about 3.4 minutes at 150 words per minute).
 
@@ -50,4 +50,4 @@ Total: 508 words (about 3.4 minutes at 150 words per minute).
 
 **On screen:** goto `/metrics`; highlight `.kpi`
 
-> Finally, the numbers. Across five synthetic handoffs, Meko slices use seventy-nine percent fewer tokens than pasting in the whole record, with the same need-to-know completeness, zero leaked restricted items instead of nineteen, and no out-of-date values without a warning. Patient Context, Governed: the right context, for the right clinician, with a reason for everything.
+> Finally, the numbers. Across five synthetic handoffs, Meko slices use seventy-seven percent fewer tokens than pasting in the whole record, with the same need-to-know completeness, zero leaked restricted items instead of nineteen, and no out-of-date values without a warning. Patient Context, Governed: the right context, for the right clinician, with a reason for everything.

@@ -4,8 +4,14 @@ A clinician corrects a field (e.g. confirms the real metformin dose) or states
 a preference (e.g. "as a specialist, always show me the eGFR trend"). The
 Learning agent stores it in Meko as a memory and promotes it to shared
 datapack knowledge (Meko "Learnings": ``memory_add`` + ``memory_promote``).
-On the next run every agent loads it from Meko (``memory_search``) and applies
-it, so no agent repeats the mistake and no clinician repeats the correction.
+On the next run every agent loads it from Meko and applies it, so no agent
+repeats the mistake and no clinician repeats the correction.
+
+Promotion moves a memory out of the private store into the datapack's shared
+knowledge, so learnings are read back with ``memory_get_all(promoted=True)``
+(plus ``memory_search`` for any learning whose promotion failed). Meko has no
+"un-promote", so resetting the demo records a reset time locally and older
+learnings are ignored; they stay in the datapack as history.
 """
 
 from __future__ import annotations
@@ -19,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from ..meko import MekoClient, memory_text
+from ..meko.client import _as_list
 from ..models import Learning, Role
 from ..trace import TraceRecorder
 
@@ -54,34 +61,60 @@ class LearningAgent:
             trace.step(AGENT, input=f"Clinician feedback from {learning.author}", output=f"Stored learning {learning.id}",
                        reasoning="Stored as a Meko memory and promoted to shared datapack knowledge so every agent "
                                  "reuses it on the next run.", plan=["memory_add", "memory_promote"], events=[])
+            trace.send_steps()
         return learning
 
     def load(self, patient_id: str, trace: TraceRecorder | None = None) -> list[Learning]:
         """Fetch learnings that apply to this patient (plus global preferences) from Meko."""
         found: dict[str, Learning] = {}
-        for run in (patient_id, GLOBAL_RUN):
-            # Promoted learnings are shared, so any agent id can read them; search as the governor would.
-            hits = self.meko.memory_search("learning clinician correction preference", agent_id="access-governor",
-                                           run_id=run, limit=50)
-            for h in hits:
-                lr = _parse(h)
-                if lr and (lr.patient_id in (None, patient_id)):
-                    lr.memory_id = lr.memory_id or str(h.get("id") or "")
-                    found[lr.id] = lr
+        resets = self._resets()
+        # 1. Promoted learnings: shared datapack knowledge, readable by every agent.
+        hits = [h for h in self.meko.memory_get_promoted() if h.get("agent_id") in (None, FEEDBACK_AGENT)]
+        # 2. Learnings whose promotion did not happen (still private to the feedback namespace).
+        q = "learning clinician correction preference"
+        for resp in self.meko.call_many("memory_search", [{"query": q, "run_id": run, "limit": 50}
+                                                          for run in (patient_id, GLOBAL_RUN)],
+                                        agent_id=FEEDBACK_AGENT):
+            hits += _as_list(resp)
+        for h in hits:
+            lr = _parse(h)
+            if not lr or lr.patient_id not in (None, patient_id):
+                continue
+            if _ts(h.get("created_at")) < resets.get(lr.patient_id or GLOBAL_RUN, 0.0):
+                continue  # recorded before the last demo reset
+            lr.memory_id = lr.memory_id or str(h.get("id") or "")
+            found[lr.id] = lr
         out = sorted(found.values(), key=lambda x: x.created)
         if trace and out:
-            trace.add(AGENT, "retrieve", meko_tool="memory_search", reason="Loaded clinician learnings from Meko",
+            trace.add(AGENT, "retrieve", meko_tool="memory_get_all(promoted)+memory_search",
+                      reason="Loaded clinician learnings from Meko",
                       data={"query": "learnings", "hits": len(out), "fact_ids": [], "learning_ids": [x.id for x in out]})
         return out
 
+    # -- demo reset -------------------------------------------------------
+    def _reset_path(self) -> Path | None:
+        return self.state_dir / "learning_resets.json" if self.state_dir else None
+
+    def _resets(self) -> dict[str, float]:
+        p = self._reset_path()
+        data = json.loads(p.read_text()) if p and p.exists() else {}
+        return dict(data.get(f"{self.meko.mode}:{self.meko.datapack_name}", {}))
 
     def clear(self, patient_id: str | None = None) -> None:
-        """Delete stored learnings (used to reset the demo)."""
+        """Reset the demo: drop unpromoted learnings and ignore promoted ones recorded before now."""
+        now = time.time()
+        p = self._reset_path()
+        data = json.loads(p.read_text()) if p and p.exists() else {}
+        scope = data.setdefault(f"{self.meko.mode}:{self.meko.datapack_name}", {})
         for run in ([patient_id] if patient_id else []) + [GLOBAL_RUN]:
+            scope[run] = now
             for _ in range(10):
                 resp = self.meko.call("memory_delete_all", agent_id=FEEDBACK_AGENT, run_id=run)
                 if resp.get("complete", True):
                     break
+        if p:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(json.dumps(data, indent=1))
 
 
 def demo_learnings(patient_id: str) -> list[Learning]:
@@ -93,6 +126,20 @@ def demo_learnings(patient_id: str) -> list[Learning]:
                      author="Dr Nephrologist (synthetic)",
                      reason="Renal referrals need the eGFR trend, not a single value."),
     ]
+
+
+def _ts(value: Any) -> float:
+    """Created-at as epoch seconds (mock stores floats, the live server ISO strings)."""
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str) and value:
+        from datetime import datetime
+
+        try:
+            return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+        except ValueError:
+            return 0.0
+    return 0.0
 
 
 def _parse(hit: dict) -> Learning | None:  # type: ignore[type-arg]

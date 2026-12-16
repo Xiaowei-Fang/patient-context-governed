@@ -6,6 +6,16 @@ Wraps a transport (mock or live) with:
 * tolerant result normalisation (lists under ``results``/``memories``/...),
 * a call log (tool, latency, argument summary) that the Audit agent shows as
   "which Meko calls produced this view".
+
+Live-server adaptations (verified 2026-12-16):
+
+* Meko requires a ``conversation_id`` on nearly every tool. The client opens
+  one session conversation per process and injects it.
+* Meko binds a memory's ``run_id`` to the conversation it was written in, and
+  ``run_id`` filters must be UUIDs. Our agents use logical run ids (the patient
+  id, ``global-preferences``), so in live mode each logical run gets its own
+  Meko conversation: writes go into it and searches filter on its id. The
+  mapping is cached in ``<state_dir>/meko_runs.json``.
 """
 
 from __future__ import annotations
@@ -15,6 +25,7 @@ import hashlib
 import json
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from ..config import Settings, load_settings
@@ -36,7 +47,7 @@ def _as_list(resp: Any, *keys: str) -> list[dict[str, Any]]:
         return resp
     if not isinstance(resp, dict):
         return []
-    for k in keys + ("results", "data", "items", "memories"):
+    for k in keys + ("results", "data", "items", "memories", "promoted_memories", "datapacks", "conversations"):
         v = resp.get(k)
         if isinstance(v, list):
             return v
@@ -48,24 +59,49 @@ def _as_list(resp: Any, *keys: str) -> list[dict[str, Any]]:
 
 
 def memory_text(m: dict[str, Any]) -> str:
-    return str(m.get("memory") or m.get("text") or m.get("content") or "")
+    """Text of a memory or knowledge hit, whichever key the endpoint uses."""
+    return str(m.get("memory") or m.get("data") or m.get("text") or m.get("content") or m.get("chunk_text") or "")
 
+
+#: Tools that take ``datapack_id`` from the client's datapack when the caller gives none.
+_DATAPACK_TOOLS = ("memory_", "knowledgebase_", "context_", "conversation_", "artifact_", "track_")
+#: Tools the live server accepts without ``conversation_id``.
+_NO_CONVERSATION = ("conversation_create", "conversation_list", "datapack_create", "datapack_search",
+                    "datapack_list", "datapack_describe")
 
 class MekoClient:
-    def __init__(self, transport: MekoTransport, datapack_name: str) -> None:
+    def __init__(self, transport: MekoTransport, datapack_name: str, state_dir: Path | None = None) -> None:
         self.t = transport
         self.mode = transport.mode
         self.datapack_name = datapack_name
+        self.state_dir = state_dir
         self.calls: list[MekoCall] = []
         self._datapack_id: str | None = None
+        self._session_conversation: str | None = None
+        self._run_conversations: dict[str, str] | None = None
+        #: live server needs conversation ids and UUID run ids; the mock accepts plain ids
+        self.scoped_runs = transport.mode == "live"
 
     # -- core -------------------------------------------------------------
-    def call(self, tool: str, agent_id: str | None = None, **args: Any) -> dict[str, Any]:
-        if tool.startswith(("memory_", "knowledgebase_", "context_", "conversation_", "artifact_",
-                            "track_")) and "datapack_id" not in args:
+    def _prepare(self, tool: str, agent_id: str | None, args: dict[str, Any]) -> dict[str, Any]:
+        if tool.startswith(_DATAPACK_TOOLS) and "datapack_id" not in args:
             args["datapack_id"] = self.datapack_id
         if agent_id is not None:
             args.setdefault("agent_id", agent_id)
+        if self.scoped_runs:
+            run = args.pop("run_id", None)
+            if run is not None:
+                conv = self.run_conversation(str(run))
+                if tool == "memory_add":
+                    args["conversation_id"] = conv  # the server sets run_id = this conversation
+                else:
+                    args["run_id"] = conv
+            if tool not in _NO_CONVERSATION and not args.get("conversation_id"):
+                args["conversation_id"] = self.session_conversation
+        return args
+
+    def call(self, tool: str, agent_id: str | None = None, **args: Any) -> dict[str, Any]:
+        args = self._prepare(tool, agent_id, args)
         t0 = time.perf_counter()
         ok = True
         try:
@@ -76,6 +112,24 @@ class MekoClient:
         finally:
             self.calls.append(MekoCall(tool, agent_id, (time.perf_counter() - t0) * 1000, _summ(args), ok))
 
+    def call_many(self, tool: str, arg_list: list[dict[str, Any]], agent_id: str | None = None) -> list[dict[str, Any]]:
+        """Several independent calls of one tool; concurrent when the transport supports it."""
+        many = getattr(self.t, "call_many", None)
+        if many is None or len(arg_list) < 2:
+            return [self.call(tool, agent_id=agent_id, **a) for a in arg_list]
+        prepared = [self._prepare(tool, agent_id, dict(a)) for a in arg_list]
+        t0 = time.perf_counter()
+        try:
+            out = many([(tool, a) for a in prepared])
+        except MekoError:
+            self.calls.append(MekoCall(tool, agent_id, (time.perf_counter() - t0) * 1000,
+                                       f"{len(prepared)} concurrent calls", False))
+            raise
+        ms = (time.perf_counter() - t0) * 1000
+        for a in prepared:
+            self.calls.append(MekoCall(tool, agent_id, ms, "[concurrent] " + _summ(a)))
+        return out
+
     @property
     def datapack_id(self) -> str:
         if self._datapack_id is None:
@@ -83,15 +137,49 @@ class MekoClient:
         return self._datapack_id
 
     def ensure_datapack(self, name: str) -> str:
-        found = _as_list(self.call("datapack_list", query=name), "datapacks")
+        extra: dict[str, Any] = {}
+        if self.scoped_runs:  # datapack lookups need a conversation too; open one outside any datapack
+            boot = self.call("conversation_create", agent_id="pcg-session", title="pcg datapack lookup",
+                             datapack_id=None)
+            extra["conversation_id"] = str(boot.get("id") or boot.get("conversation_id"))
+            found = _as_list(self.call("datapack_search", name=name, **extra), "datapacks")
+        else:
+            found = _as_list(self.call("datapack_list", query=name), "datapacks")
         for dp in found:
-            if dp.get("name") == name:
+            if (dp.get("name") or dp.get("datapack_name")) == name:
                 return str(dp.get("datapack_id") or dp.get("id"))
-        created = self.call("datapack_create", name=name)
+        created = self.call("datapack_create", name=name, description="Patient Context, Governed: synthetic demo "
+                                                                       "data for ContextCon (not real patients)", **extra)
         dp_id = created.get("datapack_id") or created.get("id") or (created.get("datapack") or {}).get("datapack_id")
         if not dp_id:
             raise MekoError(f"datapack_create returned no id: {created}")
         return str(dp_id)
+
+    # -- conversations used for scoping (live) ----------------------------
+    @property
+    def session_conversation(self) -> str:
+        if self._session_conversation is None:
+            self._session_conversation = self.conversation_create(
+                agent_id="pcg-session", title=f"pcg session {time.strftime('%Y-%m-%d %H:%M:%S')}")
+        return self._session_conversation
+
+    def _runs_path(self) -> Path | None:
+        return self.state_dir / "meko_runs.json" if self.state_dir else None
+
+    def run_conversation(self, run_id: str) -> str:
+        """The Meko conversation that holds memories of one logical run (patient id, global prefs)."""
+        if self._run_conversations is None:
+            p = self._runs_path()
+            self._run_conversations = json.loads(p.read_text()) if p and p.exists() else {}
+        key = f"{self.datapack_id}:{run_id}"
+        if key not in self._run_conversations:
+            self._run_conversations[key] = self.conversation_create(
+                agent_id="pcg-runs", title=f"pcg run {run_id}", metadata={"logical_run_id": run_id})
+            p = self._runs_path()
+            if p:
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text(json.dumps(self._run_conversations, indent=1))
+        return self._run_conversations[key]
 
     # -- memory -----------------------------------------------------------
     def memory_add(self, text: str, *, agent_id: str, run_id: str | None = None,
@@ -106,6 +194,12 @@ class MekoClient:
     def memory_search(self, query: str, *, agent_id: str | None = None, run_id: str | None = None,
                       limit: int = 10) -> list[dict[str, Any]]:
         return _as_list(self.call("memory_search", agent_id=agent_id, query=query, run_id=run_id, limit=limit))
+
+    def memory_search_many(self, queries: list[str], *, agent_id: str | None = None, run_id: str | None = None,
+                           limit: int = 10) -> list[list[dict[str, Any]]]:
+        resps = self.call_many("memory_search", [{"query": q, "run_id": run_id, "limit": limit} for q in queries],
+                               agent_id=agent_id)
+        return [_as_list(r) for r in resps]
 
     def memory_get_all(self, *, agent_id: str | None = None, run_id: str | None = None,
                        promoted: bool | None = None) -> list[dict[str, Any]]:
@@ -151,6 +245,17 @@ class MekoClient:
 
     def kb_search(self, query: str, *, agent_id: str | None = None, limit: int = 5) -> list[dict[str, Any]]:
         return _as_list(self.call("knowledgebase_search", agent_id=agent_id, query=query, limit=limit))
+
+    def kb_search_many(self, queries: list[str], *, agent_id: str | None = None,
+                       limit: int = 5) -> list[list[dict[str, Any]]]:
+        resps = self.call_many("knowledgebase_search", [{"query": q, "limit": limit} for q in queries],
+                               agent_id=agent_id)
+        return [_as_list(r) for r in resps]
+
+    def memory_get_promoted(self) -> list[dict[str, Any]]:
+        """Promoted memories ("Learnings") of the whole datapack. Promotion moves a memory out of the
+        private store, so ``memory_search`` no longer returns it; this listing does."""
+        return self.memory_get_all(promoted=True)
 
     def context_search(self, query: str, *, agent_id: str | None = None, limit: int = 10,
                        force_source: str | None = None) -> dict[str, Any]:
@@ -218,4 +323,4 @@ def make_client(settings: Settings | None = None) -> MekoClient:
         from .mock import MockTransport
 
         transport = MockTransport(s.state_dir / "mock_meko.json")
-    return MekoClient(transport, s.meko_datapack)
+    return MekoClient(transport, s.meko_datapack, s.state_dir)

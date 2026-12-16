@@ -131,22 +131,34 @@ class GovernorAgent:
     def __init__(self, meko: MekoClient, policy: Policy | None = None) -> None:
         self.meko = meko
         self.policy = policy or load_policy()
+        #: one handoff asks the same sub-queries for every role; search Meko once per (patient, query)
+        self._cache: dict[tuple[str, str, int], list[dict[str, Any]]] = {}
 
     # ------------------------------------------------------------------
     def retrieve(self, ctx: PatientContext, queries: list[str], trace: TraceRecorder,
-                 role: Role, limit: int = 8) -> list[str]:
+                 role: Role, limit: int = 12) -> list[str]:
         """Run the sub-queries against Meko and map hits back to canonical fact ids (in rank order)."""
         found: list[str] = []
-        for q in [*queries, *SAFETY_QUERIES]:
-            hits = self.meko.memory_search(q, agent_id=SHARED_AGENT, run_id=ctx.patient_id, limit=limit)
+        all_q = list(dict.fromkeys([*queries, *SAFETY_QUERIES]))
+        fresh = {(ctx.patient_id, q, limit) for q in all_q} - set(self._cache)
+        todo = [q for q in all_q if (ctx.patient_id, q, limit) in fresh]
+        # the sub-queries are independent, so they go to Meko concurrently
+        for q, hits in zip(todo, self.meko.memory_search_many(todo, agent_id=SHARED_AGENT, run_id=ctx.patient_id,
+                                                               limit=limit)):
+            self._cache[(ctx.patient_id, q, limit)] = hits
+        for q in all_q:
+            key = (ctx.patient_id, q, limit)
+            cached = key not in fresh
+            hits = self._cache[key]
             ids = []
             for h in hits:
                 for fid in self._map_hit(ctx, h):
                     ids.append(fid)
                     if fid not in found:
                         found.append(fid)
-            trace.add(AGENT, "retrieve", role=role, meko_tool="memory_search", reason=f"query: {q}",
-                      data={"query": q, "hits": len(hits), "fact_ids": ids})
+            trace.add(AGENT, "retrieve", role=role, meko_tool="memory_search",
+                      reason=f"query: {q}" + (" (reused result from this handoff)" if cached else ""),
+                      data={"query": q, "hits": len(hits), "fact_ids": ids, "cached": cached})
         # Complete lists that every handoff needs, taken from the canonical context artifact
         # (a top-k search must never silently drop a current medicine or allergy).
         added = []

@@ -21,10 +21,15 @@ def test_memory_add_search_scoped_by_run_and_agent(meko: MekoClient) -> None:
 
 
 def test_promoted_memory_is_shared_across_agents(meko: MekoClient) -> None:
+    # Same behaviour as the live server: promotion moves the memory out of the private store
+    # into the datapack-wide promoted listing that every agent can read.
     [mid] = meko.memory_add("Clinician correction: metformin 500 mg", agent_id="clinician", run_id="P1")
     assert meko.memory_search("metformin", agent_id="governor", run_id="P1") == []
     meko.memory_promote([mid], agent_id="clinician")
-    assert meko.memory_search("metformin", agent_id="governor", run_id="P1")[0]["id"] == mid
+    assert meko.memory_search("metformin", agent_id="clinician", run_id="P1") == []
+    promoted = meko.memory_get_promoted()
+    assert [p["id"] for p in promoted] == [mid]
+    assert promoted[0]["data"] == "Clinician correction: metformin 500 mg"
 
 
 def test_knowledge_base_upload_and_search(meko: MekoClient) -> None:

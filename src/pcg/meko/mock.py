@@ -172,10 +172,11 @@ class MockTransport:
                 continue
             if run_id and m.get("run_id") != run_id:
                 continue
-            # Private memories belong to their agent; promoted ones are shared learnings.
-            if agent_id and m.get("agent_id") != agent_id and not m.get("promoted"):
+            if agent_id and m.get("agent_id") != agent_id:
                 continue
-            if promoted is not None and bool(m.get("promoted")) != promoted:
+            # Like the real server, promotion moves a memory out of the private store: searches and
+            # plain listings stop returning it; memory_get_all(promoted=True) lists it.
+            if bool(m.get("promoted")) != bool(promoted):
                 continue
             out.append(m)
         return out
@@ -191,12 +192,18 @@ class MockTransport:
     def _t_memory_get_all(self, datapack_id: str | None = None, agent_id: str | None = None,
                           run_id: str | None = None, promoted: bool | None = None,
                           page: int = 1, page_size: int = 20, **_: Any) -> dict[str, Any]:
-        pool = sorted(self._scope(self._dp(datapack_id), agent_id, run_id, promoted),
+        # Promoted listing is datapack-wide (the owner sees every agent's learnings).
+        pool = sorted(self._scope(self._dp(datapack_id), None if promoted else agent_id, run_id, promoted),
                       key=lambda m: m["created_at"])
         page_size = max(1, min(int(page_size), 100))
         total_pages = max(1, math.ceil(len(pool) / page_size))
         chunk = pool[(page - 1) * page_size: page * page_size]
-        return {"results": [_public(m) for m in chunk], "total": len(pool),
+        if promoted:  # same shape as the live server
+            return {"promoted_memories": [{"id": m["id"], "data": m["memory"], "agent_id": m["agent_id"],
+                                           "conversation_id": m.get("conversation_id"),
+                                           "created_at": m["created_at"]} for m in chunk],
+                    "total": len(pool), "page": page, "total_pages": total_pages}
+        return {"memories": [{**_public(m), "data": m["memory"]} for m in chunk], "total": len(pool),
                 "page": page, "total_pages": total_pages}
 
     def _t_memory_get_by_id(self, memory_id: str, **_: Any) -> dict[str, Any]:
@@ -220,6 +227,7 @@ class MockTransport:
                              run_id: str | None = None, **_: Any) -> dict[str, Any]:
         dp = self._dp(datapack_id)
         doomed = [k for k, m in self.state["memories"].items() if m["datapack_id"] == dp
+                  and not m.get("promoted")
                   and (not agent_id or m.get("agent_id") == agent_id)
                   and (not run_id or m.get("run_id") == run_id)]
         for k in doomed:
@@ -233,7 +241,7 @@ class MockTransport:
             if m and m["datapack_id"] == datapack_id:
                 m["promoted"] = True
                 done.append(mid)
-        return {"promoted": done}
+        return {"inserted_ids": done, "updated_ids": [], "not_found_ids": [i for i in memory_ids if i not in done]}
 
     # -- knowledge base ---------------------------------------------------
     def _t_knowledgebase_upload_document(self, filename: str, size: int, content_hash: str,
@@ -310,6 +318,8 @@ class MockTransport:
         conv = self.state["conversations"].get(conversation_id)
         if not conv:
             raise MekoError("conversation not found")
+        if agent_id and conv.get("agent_id") and agent_id != conv["agent_id"]:
+            raise MekoError("agent_id_mismatch")  # same rule as the live server
         if seed and any(m.get("seed") == seed for m in conv["messages"]):
             return {"message_id": seed, "duplicate": True}
         mid = "msg_" + uuid.uuid4().hex[:12]
