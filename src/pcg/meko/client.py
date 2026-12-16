@@ -83,7 +83,7 @@ class MekoClient:
         self.scoped_runs = transport.mode == "live"
 
     # -- core -------------------------------------------------------------
-    def call(self, tool: str, agent_id: str | None = None, **args: Any) -> dict[str, Any]:
+    def _prepare(self, tool: str, agent_id: str | None, args: dict[str, Any]) -> dict[str, Any]:
         if tool.startswith(_DATAPACK_TOOLS) and "datapack_id" not in args:
             args["datapack_id"] = self.datapack_id
         if agent_id is not None:
@@ -98,6 +98,10 @@ class MekoClient:
                     args["run_id"] = conv
             if tool not in _NO_CONVERSATION and not args.get("conversation_id"):
                 args["conversation_id"] = self.session_conversation
+        return args
+
+    def call(self, tool: str, agent_id: str | None = None, **args: Any) -> dict[str, Any]:
+        args = self._prepare(tool, agent_id, args)
         t0 = time.perf_counter()
         ok = True
         try:
@@ -107,6 +111,24 @@ class MekoClient:
             raise
         finally:
             self.calls.append(MekoCall(tool, agent_id, (time.perf_counter() - t0) * 1000, _summ(args), ok))
+
+    def call_many(self, tool: str, arg_list: list[dict[str, Any]], agent_id: str | None = None) -> list[dict[str, Any]]:
+        """Several independent calls of one tool; concurrent when the transport supports it."""
+        many = getattr(self.t, "call_many", None)
+        if many is None or len(arg_list) < 2:
+            return [self.call(tool, agent_id=agent_id, **a) for a in arg_list]
+        prepared = [self._prepare(tool, agent_id, dict(a)) for a in arg_list]
+        t0 = time.perf_counter()
+        try:
+            out = many([(tool, a) for a in prepared])
+        except MekoError:
+            self.calls.append(MekoCall(tool, agent_id, (time.perf_counter() - t0) * 1000,
+                                       f"{len(prepared)} concurrent calls", False))
+            raise
+        ms = (time.perf_counter() - t0) * 1000
+        for a in prepared:
+            self.calls.append(MekoCall(tool, agent_id, ms, "[concurrent] " + _summ(a)))
+        return out
 
     @property
     def datapack_id(self) -> str:
@@ -173,6 +195,12 @@ class MekoClient:
                       limit: int = 10) -> list[dict[str, Any]]:
         return _as_list(self.call("memory_search", agent_id=agent_id, query=query, run_id=run_id, limit=limit))
 
+    def memory_search_many(self, queries: list[str], *, agent_id: str | None = None, run_id: str | None = None,
+                           limit: int = 10) -> list[list[dict[str, Any]]]:
+        resps = self.call_many("memory_search", [{"query": q, "run_id": run_id, "limit": limit} for q in queries],
+                               agent_id=agent_id)
+        return [_as_list(r) for r in resps]
+
     def memory_get_all(self, *, agent_id: str | None = None, run_id: str | None = None,
                        promoted: bool | None = None) -> list[dict[str, Any]]:
         out: list[dict[str, Any]] = []
@@ -217,6 +245,12 @@ class MekoClient:
 
     def kb_search(self, query: str, *, agent_id: str | None = None, limit: int = 5) -> list[dict[str, Any]]:
         return _as_list(self.call("knowledgebase_search", agent_id=agent_id, query=query, limit=limit))
+
+    def kb_search_many(self, queries: list[str], *, agent_id: str | None = None,
+                       limit: int = 5) -> list[list[dict[str, Any]]]:
+        resps = self.call_many("knowledgebase_search", [{"query": q, "limit": limit} for q in queries],
+                               agent_id=agent_id)
+        return [_as_list(r) for r in resps]
 
     def memory_get_promoted(self) -> list[dict[str, Any]]:
         """Promoted memories ("Learnings") of the whole datapack. Promotion moves a memory out of the

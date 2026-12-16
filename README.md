@@ -17,24 +17,24 @@ When a GP refers a patient, the receiving clinician usually gets either too litt
 Same handoff task for five synthetic patients, prepared two ways: pasting the whole record and all guidance into the prompt, or retrieving governed slices from Meko. Reproduce with `pcg baseline`.
 
 <!-- metrics:start -->
-Meko mode: **mock** · tokenizer: approx (regex word pieces) · latency = median of 3 runs · generated 2026-12-16 21:34
+Meko mode: **live** · tokenizer: tiktoken cl100k_base · latency = median of 3 runs · generated 2026-12-16 21:55
 
 | Case | Strategy | Tokens | Context latency (ms) | Completeness | Policy leaks | Stale values unflagged |
 |---|---|---:|---:|---:|---:|---:|
-| SYN-P001 | Full prompt | 3,255 | 0.36 | 10/10 | 2 | 3 |
-| SYN-P001 | Meko slices | 874 | 10.42 | 10/10 | 0 | 0 |
-| SYN-P002 | Full prompt | 2,776 | 0.31 | 6/6 | 5 | 0 |
-| SYN-P002 | Meko slices | 675 | 5.71 | 6/6 | 0 | 0 |
-| SYN-P003 | Full prompt | 2,694 | 0.35 | 6/6 | 2 | 0 |
-| SYN-P003 | Meko slices | 458 | 6.37 | 6/6 | 0 | 0 |
-| SYN-P004 | Full prompt | 2,710 | 0.32 | 6/6 | 4 | 0 |
-| SYN-P004 | Meko slices | 481 | 5.12 | 6/6 | 0 | 0 |
-| SYN-P005 | Full prompt | 2,900 | 0.3 | 7/7 | 6 | 2 |
-| SYN-P005 | Meko slices | 560 | 9.67 | 7/7 | 0 | 0 |
-| **All 5** | **Full prompt** | **14,335** | **1.64** | **100%** | **19** | **5** |
-| **All 5** | **Meko slices** | **3,048** | **37.29** | **100%** | **0** | **0** |
+| SYN-P001 | Full prompt | 3,601 | 0.23 | 10/10 | 2 | 3 |
+| SYN-P001 | Meko slices | 1,055 | 3750.57 | 10/10 | 0 | 0 |
+| SYN-P002 | Full prompt | 3,057 | 0.29 | 6/6 | 5 | 0 |
+| SYN-P002 | Meko slices | 588 | 2559.29 | 6/6 | 0 | 0 |
+| SYN-P003 | Full prompt | 2,985 | 0.42 | 6/6 | 2 | 0 |
+| SYN-P003 | Meko slices | 611 | 2424.99 | 6/6 | 0 | 0 |
+| SYN-P004 | Full prompt | 2,982 | 0.22 | 6/6 | 4 | 0 |
+| SYN-P004 | Meko slices | 552 | 2543.82 | 6/6 | 0 | 0 |
+| SYN-P005 | Full prompt | 3,190 | 0.5 | 7/7 | 6 | 2 |
+| SYN-P005 | Meko slices | 799 | 2493.35 | 7/7 | 0 | 0 |
+| **All 5** | **Full prompt** | **15,815** | **1.66** | **100%** | **19** | **5** |
+| **All 5** | **Meko slices** | **3,605** | **13772.02** | **100%** | **0** | **0** |
 
-Token reduction with Meko slices: **79%**.
+Token reduction with Meko slices: **77%**.
 <!-- metrics:end -->
 
 ![Baseline chart](results/baseline.png)
@@ -43,7 +43,7 @@ Token reduction with Meko slices: **79%**.
 * **Completeness**: share of the case's need-to-know items (`gold_facts` in each case file) present in the context.
 * **Policy leaks**: items the access policy withholds from the role that still appear in the context.
 * **Stale values unflagged**: superseded values (an old eGFR, an old dose, a former address) that appear with no out-of-date marker.
-* **Context latency**: time to assemble the context. Pasting a local file is faster than retrieval, so this column favours the full prompt; the gain from Meko is in what the model then has to read (tokens), what it must not see (leaks) and what it should not trust (stale values).
+* **Context latency**: time to assemble the context. Pasting a local file is faster than retrieval, so this column favours the full prompt; the gain from Meko is in what the model then has to read (tokens), what it must not see (leaks) and what it should not trust (stale values). Measured against live Meko over the internet: about 2.5 s per handoff for 7 to 8 memory searches and up to 8 knowledge-base searches, sent concurrently over one MCP session.
 
 ## What the five agents do
 
@@ -195,7 +195,7 @@ Choices made without asking, recorded so reviewers can see the reasoning.
 9. **Web UI over CLI for the demo, both provided.** A browser UI records cleanly for the video; the CLI covers every feature for scripting.
 10. **Fully automated video.** `demo/make_video.py` records the UI with headless Chrome, narrates with neural TTS (edge-tts), burns in subtitles from the TTS word timings and self-checks duration, resolution and audio. No human voice or face.
 11. **Adapted to the live server, verified 2026-12-16.** Running against real Meko showed four things the docs did not spell out, and the client handles each in one place (`src/pcg/meko/client.py`, `live.py`): almost every tool requires a `conversation_id` (the client opens a session conversation and injects it); `metadata` must be sent as a JSON string; `run_id` must be a UUID and is bound to the conversation of the write (so each patient gets its own Meko conversation, mapped in `.pcg_state/meko_runs.json`); and conversation messages must carry the conversation's own `agent_id` (the decision trace is written as the audit agent, with the step's agent in the message). The offline mock follows the same rules where it matters, and `tests/test_meko_live_shape.py` pins the wire format.
-12. **Each distinct query is searched once per handoff.** The three roles share sub-queries, so the governor and evidence agents reuse a result within one handoff instead of spending Meko search quota three times; the trace marks reused results.
+12. **Each distinct query is searched once per handoff, concurrently.** The three roles share sub-queries, so the governor and evidence agents reuse a result within one handoff instead of spending Meko search quota three times (the trace marks reused results), and independent searches go out in parallel over the one MCP session (live retrieval went from about 12 s to 2.5 s per handoff).
 13. **Token counts** use `tiktoken` `cl100k_base` when available (`pip install -e ".[tokens]"`), else a documented word-piece approximation; the tokenizer used is printed with the results.
 
 ## Limitations

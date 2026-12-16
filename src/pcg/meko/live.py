@@ -70,6 +70,7 @@ class LiveTransport:
         from mcp.client.streamable_http import create_mcp_http_client, streamable_http_client
 
         self._closing = asyncio.Event()
+        self._limit = asyncio.Semaphore(8)
         try:
             async with AsyncExitStack() as stack:
                 http_client = create_mcp_http_client(headers=self._headers)
@@ -94,20 +95,31 @@ class LiveTransport:
         return [t.name for t in res.tools]
 
     # -- public API -------------------------------------------------------
-    def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    async def _call_retry(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
         args = prepare_args(arguments)
         delay = 2.0
         for attempt in range(4):
             try:
-                return self._run(self._call(tool, args))
+                async with self._limit:
+                    return await self._call(tool, args)
             except MekoError as e:
                 msg = str(e).lower()
                 transient = any(k in msg for k in ("rate", "429", "too many", "timeout", "unavailable", "502", "503"))
                 if not transient or attempt == 3:
                     raise
-            time.sleep(delay)
+            await asyncio.sleep(delay)
             delay *= 2
         raise MekoError(f"Meko tool {tool} kept failing")  # pragma: no cover
+
+    def call(self, tool: str, arguments: dict[str, Any]) -> dict[str, Any]:
+        return self._run(self._call_retry(tool, arguments))
+
+    def call_many(self, calls: list[tuple[str, dict[str, Any]]]) -> list[dict[str, Any]]:
+        """Send independent tool calls concurrently over the one MCP session (at most 8 in flight)."""
+        async def gather() -> list[dict[str, Any]]:
+            return list(await asyncio.gather(*(self._call_retry(t, a) for t, a in calls)))
+
+        return self._run(gather()) if calls else []
 
     def list_tools(self) -> list[str]:
         return self._run(self._list_tools())

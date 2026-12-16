@@ -139,12 +139,16 @@ class GovernorAgent:
                  role: Role, limit: int = 12) -> list[str]:
         """Run the sub-queries against Meko and map hits back to canonical fact ids (in rank order)."""
         found: list[str] = []
-        for q in [*queries, *SAFETY_QUERIES]:
+        all_q = list(dict.fromkeys([*queries, *SAFETY_QUERIES]))
+        fresh = {(ctx.patient_id, q, limit) for q in all_q} - set(self._cache)
+        todo = [q for q in all_q if (ctx.patient_id, q, limit) in fresh]
+        # the sub-queries are independent, so they go to Meko concurrently
+        for q, hits in zip(todo, self.meko.memory_search_many(todo, agent_id=SHARED_AGENT, run_id=ctx.patient_id,
+                                                               limit=limit)):
+            self._cache[(ctx.patient_id, q, limit)] = hits
+        for q in all_q:
             key = (ctx.patient_id, q, limit)
-            cached = key in self._cache
-            if not cached:
-                self._cache[key] = self.meko.memory_search(q, agent_id=SHARED_AGENT, run_id=ctx.patient_id,
-                                                           limit=limit)
+            cached = key not in fresh
             hits = self._cache[key]
             ids = []
             for h in hits:

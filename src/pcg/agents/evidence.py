@@ -140,8 +140,11 @@ class EvidenceAgent:
         best: dict[str, Citation] = {}
         events = []
         queries = self.queries_for(view, reason)
+        todo = [q for q in queries if q not in self._cache]
+        for q, hits in zip(todo, self.meko.kb_search_many(todo, agent_id=AGENT, limit=3)):
+            self._cache[q] = [h for h in hits if (h.get("metadata_filters") or {}).get("source") != "memory"]
         for q in queries:
-            cached = q in self._cache
+            cached = q not in todo
             hits = self._search(q)
             for h in hits:
                 fname, meta = self._source_for(h)
