@@ -3,7 +3,7 @@
 {% block body %}
 <div class="muted small"><a href="/case/{{ ctx.patient_id }}">← back to handoff</a></div>
 <h1>Learning loop · {{ ctx.patient_id }}</h1>
-<p class="muted">A clinician corrects a field or states a preference once. It is stored in Meko (<code>memory_add</code>) and promoted to shared datapack knowledge (<code>memory_promote</code>). Every agent loads it on its next run (<code>memory_search</code>).</p>
+<p class="muted">A clinician corrects a field or states a preference once. It is stored in Meko (<code>memory_add</code>) and promoted to shared datapack knowledge (<code>memory_promote</code>). Promotion moves it out of private memory, so every agent loads it on its next run from the datapack's promoted learnings (<code>memory_get_all(promoted=True)</code>).</p>
 <div class="grid3" style="grid-template-columns: 1fr 1fr">
   <form class="card" method="post" action="/case/{{ ctx.patient_id }}/learning">
     <h3>Correct a field</h3>

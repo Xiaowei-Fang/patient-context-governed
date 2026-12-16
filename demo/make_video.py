@@ -40,9 +40,23 @@ WORK = ROOT / "demo" / "_work"
 
 
 # ---------------------------------------------------------------- TTS ----
+def _use_env_ca() -> None:
+    """edge-tts pins certifi's CA bundle; behind a TLS-inspecting proxy, trust the CA file the
+    environment names instead (SSL_CERT_FILE). Verification stays on."""
+    cafile = os.environ.get("SSL_CERT_FILE")
+    if not cafile or not Path(cafile).exists():
+        return
+    import ssl
+
+    import edge_tts.communicate as comm_mod
+
+    comm_mod.SSL_CTX = ssl.create_default_context(cafile=cafile)
+
+
 async def _tts_edge(text: str, voice: str, mp3: Path) -> list[tuple[float, float, str]]:
     import edge_tts
 
+    _use_env_ca()
     comm = edge_tts.Communicate(text, voice, rate="+4%", boundary="WordBoundary")
     words: list[tuple[float, float, str]] = []
     with mp3.open("wb") as fh:

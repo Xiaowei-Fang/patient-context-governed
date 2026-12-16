@@ -110,7 +110,7 @@ pcg serve        # open http://127.0.0.1:8000
 
 That runs on the built-in offline Meko stand-in (`MEKO_MODE=mock`), so no account is needed to look around.
 
-Other commands: `pcg handoff SYN-P001`, `pcg audit SYN-P002 "Why can't the specialist see the HIV diagnosis?"`, `pcg learn`, `pcg baseline`, `pcg meko-check`, `pcg reset`. Tests: `pip install -e ".[dev]" && pytest`.
+Other commands: `pcg handoff SYN-P001`, `pcg audit SYN-P002 "Why can't the specialist see the HIV diagnosis?"`, `pcg learn`, `pcg baseline`, `pcg meko-check`, `pcg reset`. Tests: `pip install -e ".[dev]" && pytest`. Screenshots: `python demo/screenshots.py` against a running `pcg serve`.
 
 ### Switching to real Meko
 
