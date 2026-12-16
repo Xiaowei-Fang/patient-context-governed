@@ -19,17 +19,23 @@
   <div class="card" id="view-{{ role }}">
     <h3>{{ role_labels[role] }} <span class="muted small">({{ v.visible|length }} shown, {{ v.withheld|length }} withheld)</span></h3>
     {% for msg in v.issues %}<div class="issue">⚠ {{ msg }}</div>{% endfor %}
+    {% for label, series in v.trends.items() %}
+      <div class="item a-show" style="background:#f3f0ff"><span class="muted small">lab</span> <span class="lbl">{{ label }} trend</span>:
+        {% for i in series %}{{ i.decision.value.split(' ')[0] }} <span class="muted small">[{{ i.fact.date }}]</span>{% if not loop.last %} → {% endif %}{% endfor %}
+        <span class="learned">learned preference</span></div>
+    {% endfor %}
+    {% set trend_ids = v.trends.values()|sum(start=[])|map(attribute='fact.id')|list %}
     {% set ids = v.items|selectattr('fact.kind', 'equalto', 'identity')|list %}
     {% if ids %}<div class="item a-show small">{% for i in ids %}<b>{{ i.decision.label }}</b> {{ i.decision.value }}{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
-    {% for i in v.items if (i.fact.status != 'superseded' or i.learned) and i.fact.kind != 'identity' %}
+    {% for i in v.items if (i.fact.status != 'superseded' or i.learned) and i.fact.kind != 'identity' and i.fact.id not in trend_ids %}
       {% set d = i.decision %}
       <div class="item a-{{ d.action }}">
         <div><span class="muted small">{{ i.fact.kind }}</span> <span class="lbl">{{ d.label }}</span>{% if d.value %}: {{ d.value }}{% endif %}
           {% if d.detail %}<span class="small">({{ d.detail }})</span>{% endif %}
           {% if i.fact.date and d.visible %}<span class="muted small">[{{ i.fact.date }}]</span>{% endif %}
-          {% if i.fact.status == 'superseded' %}<span class="muted small">(earlier value)</span>{% endif %}
           {% if i.learned %}<span class="learned">learned</span>{% endif %}
-          {% if 'conflict' in i.fact.flags and d.visible %}<span class="pill p-show_redacted">conflict</span>{% endif %}
+          {% if 'conflict' in i.fact.flags and d.visible %}<span class="pill p-show_redacted">conflict: unconfirmed</span>{% endif %}
+          {% if 'clinician_confirmed' in i.fact.flags and d.visible %}<span class="pill p-show">✓ clinician confirmed</span>{% endif %}
         </div>
         {% if d.action != 'show' %}<div class="why">{{ d.rule_id }}: {{ d.reason }}</div>{% endif %}
       </div>

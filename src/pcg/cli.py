@@ -7,6 +7,7 @@ import shutil
 import sys
 
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 from .config import load_settings
@@ -27,10 +28,10 @@ def _print_view(view, citations) -> None:  # type: ignore[no-untyped-def]
         text = f"{d.label}: {d.value}".rstrip(": ") + (f" ({d.detail})" if d.detail else "")
         if i.learned:
             text += "  [learned]"
-        t.add_row(i.fact.kind, text, f"[{ACTION_STYLE[d.action]}]{d.action}[/]", d.rule_id)
+        t.add_row(i.fact.kind, escape(text), f"[{ACTION_STYLE[d.action]}]{d.action}[/]", d.rule_id)
     console.print(t)
     for msg in view.issues:
-        console.print(f"[bold yellow]![/] {msg}")
+        console.print(f"[bold yellow]![/] {escape(msg)}")
     if citations:
         console.print("[bold]Evidence (reference only, not advice):[/]")
         for c in citations:
@@ -60,7 +61,7 @@ def cmd_audit(args: argparse.Namespace) -> int:
     events = agent.load_run(load_events(load_settings().state_dir, args.patient), res.run_id)
     if args.question:
         for a in agent.ask(res.ctx, events, args.question):
-            console.print(f"• {a}")
+            console.print(f"• {escape(a)}")
         return 0
     table = agent.explain_all(res.ctx, events)
     t = Table(title=f"Why each role saw what it saw: {args.patient}", expand=True)
@@ -73,6 +74,31 @@ def cmd_audit(args: argparse.Namespace) -> int:
         t.add_row(f"{f.label} [dim]({f.kind})[/]", *[
             f"[{colour[table[f.id][r].outcome]}]{table[f.id][r].outcome}[/] {table[f.id][r].rule_id or ''}"
             for r in ROLES])
+    console.print(t)
+    return 0
+
+
+def cmd_learn(args: argparse.Namespace) -> int:
+    """Record the scripted demo corrections and print what changed for every role."""
+    from .agents.learning import LearningAgent, compare, demo_learnings
+    from .meko import make_client
+    from .pipeline import run_handoff
+
+    s = load_settings()
+    meko = make_client(s)
+    agent = LearningAgent(meko, s.state_dir)
+    agent.clear(args.patient)
+    before = run_handoff(args.patient, meko=meko, settings=s)
+    for lr in demo_learnings(args.patient):
+        agent.record(lr)
+        console.print(f"[magenta]Stored learning[/] {lr.id}: {lr.target} -> {lr.value or lr.preference} "
+                      f"(Meko memory {lr.memory_id}, promoted)")
+    after = run_handoff(args.patient, meko=meko, settings=s)
+    t = Table(title="Before vs after the clinician's corrections", expand=True)
+    for col in ("role", "before", "after"):
+        t.add_column(col)
+    for c in compare(before, after).changes:
+        t.add_row(c.role, f"[red]{escape(c.before)}[/]", f"[green]{escape(c.after)}[/]")
     console.print(t)
     return 0
 
@@ -123,6 +149,9 @@ def main(argv: list[str] | None = None) -> int:
     a.add_argument("patient", choices=list_patient_ids())
     a.add_argument("question", nargs="?", help="e.g. \"Why can't the specialist see the HIV diagnosis?\"")
     a.set_defaults(fn=cmd_audit)
+    lp = sub.add_parser("learn", help="demo the learning loop: correct a field and a preference, show before/after")
+    lp.add_argument("patient", nargs="?", default="SYN-P001", choices=list_patient_ids())
+    lp.set_defaults(fn=cmd_learn)
     sv = sub.add_parser("serve", help="start the web UI")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8000)

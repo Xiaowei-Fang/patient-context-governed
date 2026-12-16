@@ -31,7 +31,10 @@ def run_handoff(patient_id: str, roles: tuple[Role, ...] = ROLES, meko: MekoClie
     trace = TraceRecorder(meko, patient_id, s.state_dir)
     ensure_corpus(meko, s.state_dir)
     ctx = IntakeAgent(meko, state_dir=s.state_dir).run(patient_id, trace, force=force_intake)
-    learnings = learnings or []  # stage 4 loads clinician learnings from Meko here
+    if learnings is None:  # load clinician learnings from Meko (the learning loop)
+        from .agents.learning import LearningAgent
+
+        learnings = LearningAgent(meko, s.state_dir).load(patient_id, trace)
     gov, ev = GovernorAgent(meko), EvidenceAgent(meko)
     views: dict[str, RoleView] = {}
     evidence: dict[str, list[Citation]] = {}

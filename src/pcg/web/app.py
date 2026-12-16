@@ -14,6 +14,7 @@ from fastapi.templating import Jinja2Templates
 from starlette.requests import Request
 
 from ..agents.audit import AuditAgent, meko_calls_table
+from ..agents.learning import Comparison, LearningAgent, compare, new_learning
 from ..config import REPO_ROOT, Settings, load_settings
 from ..meko import MekoClient, make_client
 from ..models import ROLES, list_patient_ids, load_raw
@@ -30,6 +31,8 @@ class AppState:
         self.settings = settings
         self.meko = meko
         self.results: dict[str, HandoffResult] = {}
+        self.before: dict[str, HandoffResult] = {}
+        self.comparisons: dict[str, Comparison] = {}
         self.lock = threading.Lock()
 
     def result(self, pid: str, refresh: bool = False) -> HandoffResult:
@@ -121,5 +124,50 @@ def create_app(settings: Settings | None = None, meko: MekoClient | None = None)
         state.results.clear()
         return RedirectResponse("/", status_code=303)
 
-    _ = Form  # learning routes are registered in stage 4
+    # -- learning loop ---------------------------------------------------
+    def _learning_page(request: Request, pid: str) -> HTMLResponse:
+        res = state.result(pid)
+        learnings = LearningAgent(state.meko, s.state_dir).load(pid)
+        correctable = sorted({f.label for f in res.ctx.facts if f.kind in ("medication", "allergy", "problem")})
+        labs = sorted({f.label for f in res.ctx.facts if f.kind == "lab"})
+        return page(request, "learning.html", ctx=res.ctx, learnings=learnings, correctable=correctable, labs=labs,
+                    comparison=state.comparisons.get(pid))
+
+    @app.get("/case/{pid}/learning", response_class=HTMLResponse)
+    def learning(request: Request, pid: str) -> HTMLResponse:
+        return _learning_page(request, pid)
+
+    @app.post("/case/{pid}/learning")
+    def learning_post(pid: str, kind: str = Form(...), target: str = Form(...), value: str = Form(""),
+                      reason: str = Form(""), role: str = Form(""), preference: str = Form("show_trend")
+                      ) -> RedirectResponse:
+        before = state.result(pid)
+        if kind == "field_correction":
+            lr = new_learning("field_correction", target, patient_id=pid, value=value, reason=reason)
+        else:
+            lr = new_learning("preference", target, patient_id=None, preference=preference,
+                              roles=[role] if role in ROLES else None, author=f"Dr {role or 'clinician'} (synthetic)",
+                              reason=reason)
+        LearningAgent(state.meko, s.state_dir).record(lr)
+        prev = state.comparisons.get(pid)
+        baseline = state.before.setdefault(pid, before)
+        after = state.result(pid, refresh=True)
+        state.comparisons[pid] = compare(baseline, after)
+        _ = prev
+        return RedirectResponse(f"/case/{pid}/learning#compare", status_code=303)
+
+    @app.post("/case/{pid}/learning/reset")
+    def learning_reset(pid: str) -> RedirectResponse:
+        LearningAgent(state.meko, s.state_dir).clear(pid)
+        state.comparisons.pop(pid, None)
+        state.before.pop(pid, None)
+        state.result(pid, refresh=True)
+        return RedirectResponse(f"/case/{pid}/learning", status_code=303)
+
+    @app.get("/api/case/{pid}/learning")
+    def api_learning(pid: str) -> JSONResponse:
+        comp = state.comparisons.get(pid)
+        return JSONResponse({"learnings": [lr.model_dump() for lr in LearningAgent(state.meko, s.state_dir).load(pid)],
+                             "changes": [c.__dict__ for c in comp.changes] if comp else []})
+
     return app

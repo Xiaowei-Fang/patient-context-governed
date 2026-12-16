@@ -83,12 +83,29 @@ class RoleView:
     def withheld(self) -> list[ViewItem]:
         return [i for i in self.items if not i.decision.visible]
 
+    @property
+    def trends(self) -> dict[str, list[ViewItem]]:
+        """Lab series the role asked to see as a trend (learned preference), oldest first."""
+        out: dict[str, list[ViewItem]] = {}
+        for i in self.items:
+            if i.fact.kind == "lab" and i.decision.visible and any("show_trend" in x for x in i.learned):
+                out.setdefault(i.fact.label, []).append(i)
+        for k in out:
+            out[k].sort(key=lambda i: i.fact.date or "")
+        return out
+
     def render_text(self) -> str:
         """The context slice handed to the receiving clinician (or to an LLM)."""
         lines = [f"Handoff context for {self.patient_id} | role: {self.role} | task: {self.task}"]
+        trends = self.trends
+        in_trend = {i.fact.id for series in trends.values() for i in series}
         for kind in KIND_ORDER:
-            rows = [i for i in self.items if i.fact.kind == kind
-                    and (i.fact.status != "superseded" or any("show_trend" in x for x in i.learned))]
+            if kind == "lab":
+                for label, series in trends.items():
+                    pts = " -> ".join(f"{i.decision.value} [{i.fact.date}]" for i in series)
+                    lines.append(f"- lab: {label} trend (learned preference): {pts}")
+            rows = [i for i in self.items if i.fact.kind == kind and i.fact.id not in in_trend
+                    and i.fact.status != "superseded"]
             for i in rows:
                 d = i.decision
                 if d.action == "mask":
@@ -101,6 +118,10 @@ class RoleView:
                     s += f" [{i.fact.date}]"
                 if i.fact.status != "current" and d.visible:
                     s += f" <{i.fact.status}>"
+                if d.visible and "conflict" in i.fact.flags:
+                    s += " <conflict: unconfirmed>"
+                if d.visible and "clinician_confirmed" in i.fact.flags:
+                    s += " <clinician confirmed>"
                 lines.append(s)
         lines += [f"! {msg}" for msg in self.issues]
         return "\n".join(lines)

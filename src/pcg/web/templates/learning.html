@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}{{ ctx.patient_id }} learning loop{% endblock %}
+{% block body %}
+<div class="muted small"><a href="/case/{{ ctx.patient_id }}">← back to handoff</a></div>
+<h1>Learning loop · {{ ctx.patient_id }}</h1>
+<p class="muted">A clinician corrects a field or states a preference once. It is stored in Meko (<code>memory_add</code>) and promoted to shared datapack knowledge (<code>memory_promote</code>). Every agent loads it on its next run (<code>memory_search</code>).</p>
+<div class="grid3" style="grid-template-columns: 1fr 1fr">
+  <form class="card" method="post" action="/case/{{ ctx.patient_id }}/learning">
+    <h3>Correct a field</h3>
+    <input type="hidden" name="kind" value="field_correction">
+    <div class="small">Field</div>
+    <select name="target" id="corr-target">{% for f in correctable %}<option {{ 'selected' if f == 'Metformin' }}>{{ f }}</option>{% endfor %}</select>
+    <div class="small" style="margin-top:6px">Correct value</div>
+    <input type="text" name="value" id="corr-value" value="500 mg twice daily" style="width:100%">
+    <div class="small" style="margin-top:6px">Reason</div>
+    <input type="text" name="reason" id="corr-reason" value="Dose reduced on 2026-11-10 because eGFR fell to 41; the pharmacy record is correct." style="width:100%">
+    <p><button class="btn" id="corr-submit" type="submit">Save correction to Meko</button></p>
+  </form>
+  <form class="card" method="post" action="/case/{{ ctx.patient_id }}/learning">
+    <h3>State a preference</h3>
+    <input type="hidden" name="kind" value="preference"><input type="hidden" name="preference" value="show_trend">
+    <div class="small">As a</div>
+    <select name="role" id="pref-role">{% for r in roles %}<option value="{{ r }}" {{ 'selected' if r == 'specialist' }}>{{ role_labels[r] }}</option>{% endfor %}</select>
+    <div class="small" style="margin-top:6px">always show the full trend of</div>
+    <select name="target" id="pref-target">{% for t in labs %}<option {{ 'selected' if t == 'eGFR' }}>{{ t }}</option>{% endfor %}</select>
+    <div class="small" style="margin-top:6px">Reason</div>
+    <input type="text" name="reason" id="pref-reason" value="Renal referrals need the eGFR trend, not a single value." style="width:100%">
+    <p><button class="btn" id="pref-submit" type="submit">Save preference to Meko (all patients)</button></p>
+  </form>
+</div>
+<h2>Learnings in Meko ({{ learnings|length }})</h2>
+{% if learnings %}<table class="t"><tr><th>id</th><th>type</th><th>what</th><th>roles</th><th>by</th><th>Meko memory</th></tr>
+{% for l in learnings %}<tr><td>{{ l.id }}</td><td>{{ l.kind }}</td><td>{{ l.target }} → {{ l.value or l.preference }}<div class="small muted">{{ l.reason }}</div></td><td>{{ l.roles|join(', ') }}</td><td>{{ l.author }}</td><td class="small muted">{{ l.memory_id }}</td></tr>{% endfor %}</table>
+{% else %}<p class="muted">None yet.</p>{% endif %}
+<form method="post" action="/case/{{ ctx.patient_id }}/learning/reset" style="margin-top:8px"><button class="btn ghost" id="learn-reset" type="submit">Reset learnings (demo)</button></form>
+{% if comparison %}
+<h2 id="compare">Before vs after: what every agent now does differently</h2>
+<table class="t" id="changes"><tr><th>Role</th><th>Before</th><th>After</th></tr>
+{% for c in comparison.changes %}<tr><td><b>{{ role_labels[c.role] }}</b></td><td style="background:#fff5f5">{{ c.before }}</td><td style="background:#f0fff4">{{ c.after }}</td></tr>{% endfor %}
+</table>
+{% endif %}
+{% endblock %}
