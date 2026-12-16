@@ -44,7 +44,7 @@ def main() -> int:
     out = [f"# Demo script: {spec['title']}", "",
            "Verbatim English narration for the < 5 minute demo video. The video is generated automatically "
            "(`python demo/make_video.py`): screen recording of the web UI, synthetic voice (TTS), burned-in "
-           "subtitles. Nobody records, appears or speaks. All patients are synthetic.", "",
+           "subtitles. All patients are synthetic.", "",
            f"Total: {total_words} words (about {total_words / 150:.1f} minutes at 150 words per minute).", ""]
     for s in spec["scenes"]:
         out += [f"## {s['section']}", "", "**On screen:** " + "; ".join(

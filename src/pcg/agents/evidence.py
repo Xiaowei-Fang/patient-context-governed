@@ -8,7 +8,7 @@ Two governance properties:
 * it builds search queries only from facts visible to the role, so withheld
   information never leaks through an evidence lookup (logged as ``query_blocked``);
 * it returns reference material with its source, never a recommendation for
-  the patient. This is not an AI doctor.
+  the patient.
 """
 
 from __future__ import annotations

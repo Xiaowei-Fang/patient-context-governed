@@ -1,27 +1,32 @@
-# Submission checklist: ContextCon (HackerEarth)
+# Submission checklist (ContextCon on HackerEarth)
 
-Deadline: **2027-01-17 23:59 PT = 2027-01-18 07:59 London**. Internal target: 2027-01-16.
+Deadline: **Jan 17, 2027, 11:59 PM PT** (Jan 18, 07:59 in London). Aiming to be done by Jan 16.
 
-## Done by the build (automated)
+## Done
 
-- [x] Public GitHub repo with setup instructions (README, three-step quick start)
-- [x] Meko used as the context layer: memory, knowledge base, artifacts, conversations (decision traces), memory promotion (learnings)
+- [x] Public repo with setup instructions (three-step quick start in the README)
+- [x] Meko as the context layer: memory, knowledge base, artifacts, conversations (decision traces), promoted learnings
 - [x] Five agents: intake, access governor, evidence, audit, learning loop
 - [x] Five synthetic cases with sensitive fields, consent conflicts, stale and contradictory records
 - [x] Tests (`pytest`)
-- [x] Measured baseline table and chart (`results/`), embedded in the README
-- [x] Architecture diagram (mermaid), Decisions, Limitations
-- [x] Verbatim demo script (`demo/SCRIPT.md`) and fully automated video (`demo/make_video.py` -> `demo/demo.mp4`)
-- [x] Live run against real Meko (2026-12-16): adapter verified, `pcg baseline`, screenshots and video all produced with `MEKO_MODE=live`
-- [x] Video self-check (`demo/video_check.json`): 3:24, 1280x720 H.264, AAC narration, burned-in English subtitles, loudness normalised
+- [x] Baseline table and chart (`results/`), also in the README
+- [x] Architecture diagram, design notes, limitations
+- [x] Demo script (`demo/SCRIPT.md`) and video (`demo/demo.mp4`, 3:24, 1280x720, narration and subtitles)
+- [x] Everything re-run against live Meko: adapter, baseline, screenshots, video
+- [x] Slides for the "Presentation" field: `docs/presentation.pdf` (source: `docs/presentation.pptx`)
 
-## Left for the owner (about 10 minutes, no recording)
+## Still to do
 
-1. **Upload the video to YouTube as Unlisted** (youtube.com > Create > Upload video > select `demo/demo.mp4`).
-   Paste the title and description below, set Visibility to **Unlisted**, and copy the link.
-2. **Submit on HackerEarth** (https://www.hackerearth.com/lp/challenges/contextcon): theme 06 Medical record
-   management, repo URL `https://github.com/Xiaowei-Fang/patient-context-governed`, and the YouTube link.
-3. Optional: paste the YouTube link into the README line "YouTube: link added at submission".
+1. Merge the open pull request into `main`.
+2. Upload `demo/demo.mp4` to YouTube as **Unlisted**, using the title and description below.
+3. On the HackerEarth page, click **Submit Now**, pick theme 6 (Patient Context, Governed) and fill in:
+   * **Video URL**: the YouTube link
+   * **Presentation**: upload `docs/presentation.pdf`
+   * **Demo link**: the YouTube link again, or the repo's quick start (`https://github.com/Xiaowei-Fang/patient-context-governed#quick-start-three-steps`)
+   * **Repository URL**: `https://github.com/Xiaowei-Fang/patient-context-governed`
+   * **Documentation** (optional): the README link
+   Then click **Publish Now**. You can still edit it until the deadline.
+4. Optional: put the YouTube link in the README line "YouTube: link added at submission".
 
 ## YouTube upload text
 

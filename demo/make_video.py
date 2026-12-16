@@ -1,4 +1,4 @@
-"""Generate the demo video automatically: no human recording, face or voice.
+"""Render the demo video from demo/scenes.yaml.
 
 Pipeline (all driven by demo/scenes.yaml):
 1. Synthesize each scene's narration with neural TTS (edge-tts), keeping word timings.
