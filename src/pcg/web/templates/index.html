@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Governed patient-context handoff</h1>
+<p class="muted">Five agents share one patient context in Meko. Each role sees only what it needs, every hidden field is explained, and clinician corrections are remembered.</p>
+<div class="grid-cases">
+{% for c in cases %}
+  <div class="card">
+    <div class="muted small">{{ c.patient_id }}</div>
+    <h3>{{ c.name }} · GP → {{ c.handoff.to_specialty }}</h3>
+    <div class="small">{{ c.handoff.reason }}</div>
+    <p class="small muted">{{ c.scenario }}</p>
+    <a class="btn" id="open-{{ c.patient_id }}" href="/case/{{ c.patient_id }}">Open handoff</a>
+  </div>
+{% endfor %}
+</div>
+{% endblock %}

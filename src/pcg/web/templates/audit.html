@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}{{ ctx.patient_id }} audit{% endblock %}
+{% block body %}
+<div class="muted small"><a href="/case/{{ ctx.patient_id }}">← back to handoff</a> · run {{ run_id }}</div>
+<h1>Audit: why each role saw what it saw · {{ ctx.patient_id }}</h1>
+<form method="get" action="/case/{{ ctx.patient_id }}/audit" style="display:flex; gap:8px; margin:10px 0">
+  <input type="text" id="ask" name="q" value="{{ q or '' }}" placeholder="Ask why, e.g. Why can't the specialist see the depression diagnosis?" style="flex:1">
+  <button class="btn" id="ask-btn" type="submit">Ask the audit agent</button>
+</form>
+{% for a in answers %}<div class="answer">{{ a }}</div>{% endfor %}
+<div class="grid3" style="grid-template-columns: repeat(4, 1fr); margin:12px 0">
+  {% for role in roles %}<div class="card"><div class="muted small">{{ role_labels[role] }}</div>
+    {% for k, n in summary[role].items() %}<div class="small">{{ n }} {{ k }}</div>{% endfor %}</div>{% endfor %}
+  <div class="card"><div class="muted small">Meko calls this session</div><div class="kpi">{{ calls|length }}</div>
+    <div class="small muted">{{ tool_counts }}</div></div>
+</div>
+<div class="legend small"><span><span class="cell c-shown" style="display:inline">shown</span></span><span><span class="cell c-shown-detail-withheld" style="display:inline">detail withheld</span></span><span><span class="cell c-summarised" style="display:inline">summarised</span></span><span><span class="cell c-masked" style="display:inline">masked</span></span><span><span class="cell c-not-retrieved" style="display:inline">not retrieved (irrelevant)</span></span></div>
+<table class="t" id="matrix" style="margin-top:8px">
+  <tr><th>Fact (source)</th><th>Sensitivity</th>{% for role in roles %}<th>{{ role_labels[role] }}</th>{% endfor %}</tr>
+  {% for f in ctx.facts %}
+  <tr>
+    <td><b>{{ f.label }}</b> <span class="muted">{{ f.kind }} · {{ f.source_system }}{% if f.status != 'current' %} · {{ f.status }}{% endif %}</span></td>
+    <td class="small">{{ f.sensitive_classes|join(', ') or '—' }}</td>
+    {% for role in roles %}{% set ex = table[f.id][role] %}
+      <td><span class="cell c-{{ ex.outcome|replace(',', '')|replace(' ', '-') }}" title="{{ ex.reason }}">{{ ex.outcome }}{% if ex.rule_id %} · {{ ex.rule_id.split('-')[:2]|join('-') }}{% endif %}{% if ex.learning %} ★{% endif %}</span></td>
+    {% endfor %}
+  </tr>
+  {% endfor %}
+</table>
+<h2>Rules referenced</h2>
+<table class="t">{% for r in rules %}<tr><td style="width:260px"><b>{{ r.id }}</b></td><td>{{ r.action }}</td><td>{{ r.reason }}</td></tr>{% endfor %}</table>
+<h2>Meko calls (latest {{ calls|length }})</h2>
+<table class="t"><tr><th>tool</th><th>agent</th><th>ms</th><th>arguments</th></tr>
+{% for c in calls[-40:] %}<tr><td>{{ c.tool }}</td><td>{{ c.agent }}</td><td>{{ c.ms }}</td><td class="small muted">{{ c.args }}</td></tr>{% endfor %}</table>
+{% endblock %}

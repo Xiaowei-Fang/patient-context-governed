@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ ctx.patient_id }} handoff{% endblock %}
+{% block body %}
+<div style="display:flex; align-items:flex-end; gap:12px; flex-wrap:wrap">
+  <div style="flex:1">
+    <div class="muted small">{{ ctx.patient_id }} · handoff GP → {{ ctx.handoff.to_specialty }}</div>
+    <h1>{{ ctx.display_name }}: {{ ctx.handoff.reason }}</h1>
+    <div class="small"><b>Task:</b> {{ ctx.handoff.task }}</div>
+  </div>
+  <a class="btn" id="go-audit" href="/case/{{ ctx.patient_id }}/audit">Audit: why seen / not seen</a>
+  <a class="btn ghost" id="go-learning" href="/case/{{ ctx.patient_id }}/learning">Learning loop</a>
+</div>
+<p class="small muted">Intake stored {{ ctx.facts|length }} facts in Meko. The governor retrieved {{ res.views['specialist'].retrieved_ids|length }} task-relevant facts with Meko search, then applied the access policy per role.
+  {% if res.learnings %}<span class="learned">{{ res.learnings|length }} clinician learning(s) applied from Meko</span>{% endif %}</p>
+<div class="legend small"><span><span class="pill p-show">shown</span></span><span><span class="pill p-show_redacted">detail withheld</span></span><span><span class="pill p-summarize">summarised</span></span><span><span class="pill p-mask">masked</span></span></div>
+<div class="grid3" style="margin-top:10px">
+{% for role in roles %}
+  {% set v = res.views[role] %}
+  <div class="card" id="view-{{ role }}">
+    <h3>{{ role_labels[role] }} <span class="muted small">({{ v.visible|length }} shown, {{ v.withheld|length }} withheld)</span></h3>
+    {% for msg in v.issues %}<div class="issue">⚠ {{ msg }}</div>{% endfor %}
+    {% set ids = v.items|selectattr('fact.kind', 'equalto', 'identity')|list %}
+    {% if ids %}<div class="item a-show small">{% for i in ids %}<b>{{ i.decision.label }}</b> {{ i.decision.value }}{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
+    {% for i in v.items if (i.fact.status != 'superseded' or i.learned) and i.fact.kind != 'identity' %}
+      {% set d = i.decision %}
+      <div class="item a-{{ d.action }}">
+        <div><span class="muted small">{{ i.fact.kind }}</span> <span class="lbl">{{ d.label }}</span>{% if d.value %}: {{ d.value }}{% endif %}
+          {% if d.detail %}<span class="small">({{ d.detail }})</span>{% endif %}
+          {% if i.fact.date and d.visible %}<span class="muted small">[{{ i.fact.date }}]</span>{% endif %}
+          {% if i.fact.status == 'superseded' %}<span class="muted small">(earlier value)</span>{% endif %}
+          {% if i.learned %}<span class="learned">learned</span>{% endif %}
+          {% if 'conflict' in i.fact.flags and d.visible %}<span class="pill p-show_redacted">conflict</span>{% endif %}
+        </div>
+        {% if d.action != 'show' %}<div class="why">{{ d.rule_id }}: {{ d.reason }}</div>{% endif %}
+      </div>
+    {% endfor %}
+    {% if res.evidence[role] %}
+      <h3 style="margin-top:12px">Evidence (reference only)</h3>
+      {% for c in res.evidence[role] %}<div class="cite">📄 <a href="{{ c.url }}" target="_blank">{{ c.title }}</a> <span class="muted">· {{ c.source }}</span></div>{% endfor %}
+    {% endif %}
+  </div>
+{% endfor %}
+</div>
+{% endblock %}

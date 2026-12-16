@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{% block title %}Patient Context, Governed{% endblock %}</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --ink:#1d2433; --muted:#5b6475; --line:#e3e6ec; --bg:#f6f7f9; --card:#fff;
+          --show:#1f8a4c; --redact:#b7791f; --summ:#2b6cb0; --mask:#c53030; --none:#9aa1ad; --accent:#4a3aff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--ink); background:var(--bg); }
+  header.top { display:flex; align-items:center; gap:14px; padding:12px 24px; background:#fff; border-bottom:1px solid var(--line); }
+  header.top a.brand { font-weight:700; font-size:18px; color:var(--ink); text-decoration:none; }
+  header.top nav a { color:var(--muted); text-decoration:none; margin-right:14px; }
+  header.top nav a.on { color:var(--accent); font-weight:600; }
+  .badge { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; }
+  .b-syn { background:#fff4e5; color:#9c4221; border:1px solid #f6c48d; }
+  .b-mock { background:#edf2f7; color:#4a5568; } .b-live { background:#e6fffa; color:#22543d; border:1px solid #81e6d9; }
+  main { padding:20px 24px 40px; max-width:1400px; margin:0 auto; }
+  h1 { font-size:24px; margin:4px 0 6px; } h2 { font-size:18px; margin:18px 0 8px; } h3 { font-size:15px; margin:0 0 8px; }
+  .muted { color:var(--muted); } .small { font-size:13px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px 16px; }
+  .grid3 { display:grid; grid-template-columns:repeat(3, 1fr); gap:14px; }
+  .grid-cases { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px,1fr)); gap:14px; }
+  .btn { display:inline-block; background:var(--accent); color:#fff; border:0; border-radius:8px; padding:8px 14px; font-weight:600; text-decoration:none; cursor:pointer; font-size:14px; }
+  .btn.ghost { background:#fff; color:var(--accent); border:1px solid var(--accent); }
+  .item { padding:6px 8px; border-left:4px solid var(--line); margin:4px 0; background:#fafbfc; border-radius:4px; }
+  .item .lbl { font-weight:600; } .item .why { font-size:12px; color:var(--muted); }
+  .a-show { border-left-color:var(--show); } .a-show_redacted { border-left-color:var(--redact); }
+  .a-summarize { border-left-color:var(--summ); background:#f0f6ff; } .a-mask { border-left-color:var(--mask); background:#fff5f5; }
+  .pill { font-size:11px; font-weight:700; padding:1px 6px; border-radius:4px; color:#fff; white-space:nowrap; }
+  .p-show,.p-shown { background:var(--show); } .p-show_redacted,.p-redact { background:var(--redact); }
+  .p-summarize,.p-summ { background:var(--summ); } .p-mask,.p-masked { background:var(--mask); } .p-none { background:var(--none); }
+  .issue { background:#fffbea; border:1px solid #f6e05e; border-radius:6px; padding:6px 10px; margin:6px 0; font-size:13px; }
+  .learned { background:#f3f0ff; border:1px solid #b9b0ff; border-radius:4px; font-size:11px; padding:0 5px; color:#3c2fd1; font-weight:700; }
+  table.t { border-collapse:collapse; width:100%; background:#fff; font-size:13px; }
+  table.t th, table.t td { border-bottom:1px solid var(--line); padding:6px 8px; text-align:left; vertical-align:top; }
+  table.t th { background:#f1f3f7; position:sticky; top:0; }
+  .cell { display:block; border-radius:4px; padding:3px 6px; color:#fff; font-size:12px; font-weight:600; text-decoration:none; }
+  .cell.c-shown { background:var(--show); } .cell.c-shown-detail-withheld { background:var(--redact); }
+  .cell.c-summarised { background:var(--summ); } .cell.c-masked { background:var(--mask); } .cell.c-not-retrieved { background:#e2e5ea; color:#5b6475; }
+  .legend span { margin-right:12px; font-size:13px; }
+  input[type=text], select, textarea { font:inherit; padding:7px 9px; border:1px solid #c9ced8; border-radius:6px; }
+  .answer { background:#fff; border:1px solid var(--line); border-left:4px solid var(--accent); padding:8px 12px; margin:6px 0; border-radius:4px; }
+  .cite { font-size:13px; margin:6px 0; } .cite a { color:var(--accent); }
+  .kpi { font-size:28px; font-weight:700; } .disclaimer { font-size:12px; color:var(--muted); margin-top:30px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/">Patient Context, Governed</a>
+  <span class="badge b-syn">SYNTHETIC DATA</span>
+  <span class="badge {{ 'b-live' if mode == 'live' else 'b-mock' }}">Meko: {{ mode }}</span>
+  <nav style="margin-left:auto">
+    <a href="/" class="{{ 'on' if nav=='cases' }}">Cases</a>
+    <a href="/metrics" class="{{ 'on' if nav=='metrics' }}">Metrics</a>
+  </nav>
+</header>
+<main>
+{% block body %}{% endblock %}
+<p class="disclaimer">All patients are fictional. This demo shows governed context sharing; it does not give diagnosis or treatment advice.</p>
+</main>
+</body>
+</html>

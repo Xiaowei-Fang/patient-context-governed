@@ -49,6 +49,44 @@ def cmd_handoff(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_audit(args: argparse.Namespace) -> int:
+    from .agents.audit import AuditAgent
+    from .pipeline import run_handoff
+
+    res = run_handoff(args.patient)
+    agent = AuditAgent(None)
+    from .trace import load_events
+
+    events = agent.load_run(load_events(load_settings().state_dir, args.patient), res.run_id)
+    if args.question:
+        for a in agent.ask(res.ctx, events, args.question):
+            console.print(f"• {a}")
+        return 0
+    table = agent.explain_all(res.ctx, events)
+    t = Table(title=f"Why each role saw what it saw: {args.patient}", expand=True)
+    t.add_column("fact")
+    for r in ROLES:
+        t.add_column(r)
+    colour = {"shown": "green", "shown, detail withheld": "yellow", "summarised": "cyan", "masked": "red",
+              "not retrieved": "dim"}
+    for f in res.ctx.facts:
+        t.add_row(f"{f.label} [dim]({f.kind})[/]", *[
+            f"[{colour[table[f.id][r].outcome]}]{table[f.id][r].outcome}[/] {table[f.id][r].rule_id or ''}"
+            for r in ROLES])
+    console.print(t)
+    return 0
+
+
+def cmd_serve(args: argparse.Namespace) -> int:
+    import uvicorn
+
+    from .web.app import create_app
+
+    console.print(f"Open http://{args.host}:{args.port}")
+    uvicorn.run(create_app(), host=args.host, port=args.port, log_level="warning")
+    return 0
+
+
 def cmd_reset(args: argparse.Namespace) -> int:
     s = load_settings()
     if s.state_dir.exists():
@@ -81,6 +119,14 @@ def main(argv: list[str] | None = None) -> int:
     h.add_argument("--role", action="append", choices=list(ROLES))
     h.add_argument("--force", action="store_true", help="re-run intake even if the record is unchanged")
     h.set_defaults(fn=cmd_handoff)
+    a = sub.add_parser("audit", help="explain why each role saw / did not see each fact")
+    a.add_argument("patient", choices=list_patient_ids())
+    a.add_argument("question", nargs="?", help="e.g. \"Why can't the specialist see the HIV diagnosis?\"")
+    a.set_defaults(fn=cmd_audit)
+    sv = sub.add_parser("serve", help="start the web UI")
+    sv.add_argument("--host", default="127.0.0.1")
+    sv.add_argument("--port", type=int, default=8000)
+    sv.set_defaults(fn=cmd_serve)
     sub.add_parser("reset", help="clear local state (and the mock Meko store)").set_defaults(fn=cmd_reset)
     sub.add_parser("meko-check", help="verify the Meko connection").set_defaults(fn=cmd_meko_check)
     args = p.parse_args(argv)
