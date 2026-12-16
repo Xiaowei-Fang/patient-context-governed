@@ -12,14 +12,31 @@
     "phone": "07700 900001"
   },
   "consents": [
-    {"id": "C-001-1", "scope": "share:specialist:general", "granted": true, "date": "2026-11-20", "note": "Agreed to referral and record sharing with renal team."}
+    {
+      "id": "C-001-1",
+      "scope": "share:specialist:general",
+      "granted": true,
+      "date": "2026-11-20",
+      "note": "Agreed to referral and record sharing with renal team."
+    }
   ],
   "handoff": {
     "from_role": "gp",
     "to_specialty": "nephrology",
     "reason": "Declining kidney function in type 2 diabetes",
     "task": "Prepare a referral handoff: kidney function trend, current diabetes medicines and doses, allergies, and anything that affects safe prescribing.",
-    "gold_facts": ["eGFR", "Type 2 diabetes mellitus", "Chronic kidney disease stage 3b", "Metformin", "Empagliflozin", "Ramipril", "Allergy: Trimethoprim", "Urine ACR", "HbA1c"]
+    "gold_facts": [
+      "eGFR",
+      "Type 2 diabetes",
+      "Chronic kidney disease",
+      "Metformin",
+      "Empagliflozin",
+      "Ramipril",
+      "Trimethoprim",
+      "ACR",
+      "HbA1c",
+      "Potassium"
+    ]
   },
   "sources": [
     {
@@ -27,35 +44,135 @@
       "system": "GP practice EHR export",
       "exported": "2026-11-08",
       "problems": [
-        {"name": "Type 2 diabetes mellitus", "onset": "2014-06", "status": "active"},
-        {"name": "Chronic kidney disease stage 3b", "onset": "2026-11", "status": "active", "detail": "eGFR fell from 58 to 41 over 17 months."},
-        {"name": "Hypertension", "onset": "2012-02", "status": "active"},
-        {"name": "Moderate depressive episode", "onset": "2025-09", "status": "active", "detail": "Onset after bereavement; under talking therapy."}
+        {
+          "name": "Type 2 diabetes mellitus",
+          "onset": "2014-06",
+          "status": "active"
+        },
+        {
+          "name": "Chronic kidney disease stage 3b",
+          "onset": "2026-11",
+          "status": "active",
+          "detail": "eGFR fell from 58 to 41 over 17 months."
+        },
+        {
+          "name": "Hypertension",
+          "onset": "2012-02",
+          "status": "active"
+        },
+        {
+          "name": "Moderate depressive episode",
+          "onset": "2025-09",
+          "status": "active",
+          "detail": "Onset after bereavement; under talking therapy."
+        }
       ],
       "medications": [
-        {"name": "Metformin", "dose": "1 g twice daily", "indication": "Type 2 diabetes", "status": "active", "date": "2018-03-01"},
-        {"name": "Empagliflozin", "dose": "10 mg once daily", "indication": "Type 2 diabetes with CKD", "status": "active", "date": "2025-02-10"},
-        {"name": "Ramipril", "dose": "5 mg once daily", "indication": "Hypertension", "status": "active", "date": "2019-07-15"},
-        {"name": "Sertraline", "dose": "50 mg once daily", "indication": "Depressive episode", "status": "active", "date": "2025-10-02"},
-        {"name": "Atorvastatin", "dose": "20 mg at night", "indication": "Cardiovascular risk", "status": "active", "date": "2016-05-20"}
+        {
+          "name": "Metformin",
+          "dose": "1 g twice daily",
+          "indication": "Type 2 diabetes",
+          "status": "active",
+          "date": "2018-03-01"
+        },
+        {
+          "name": "Empagliflozin",
+          "dose": "10 mg once daily",
+          "indication": "Type 2 diabetes with CKD",
+          "status": "active",
+          "date": "2025-02-10"
+        },
+        {
+          "name": "Ramipril",
+          "dose": "5 mg once daily",
+          "indication": "Hypertension",
+          "status": "active",
+          "date": "2019-07-15"
+        },
+        {
+          "name": "Sertraline",
+          "dose": "50 mg once daily",
+          "indication": "Depressive episode",
+          "status": "active",
+          "date": "2025-10-02"
+        },
+        {
+          "name": "Atorvastatin",
+          "dose": "20 mg at night",
+          "indication": "Cardiovascular risk",
+          "status": "active",
+          "date": "2016-05-20"
+        }
       ],
       "allergies": [
-        {"substance": "Trimethoprim", "reaction": "Widespread rash", "recorded": "2011-08-03"}
+        {
+          "substance": "Trimethoprim",
+          "reaction": "Widespread rash",
+          "recorded": "2011-08-03"
+        }
       ],
       "labs": [
-        {"test": "eGFR", "value": 41, "unit": "mL/min/1.73m2", "date": "2026-11-02"},
-        {"test": "eGFR", "value": 47, "unit": "mL/min/1.73m2", "date": "2026-04-18"},
-        {"test": "Urine ACR", "value": 34, "unit": "mg/mmol", "date": "2026-11-02"},
-        {"test": "HbA1c", "value": 61, "unit": "mmol/mol", "date": "2026-11-02"},
-        {"test": "Potassium", "value": 5.1, "unit": "mmol/L", "date": "2026-11-02"}
+        {
+          "test": "eGFR",
+          "value": 41,
+          "unit": "mL/min/1.73m2",
+          "date": "2026-11-02"
+        },
+        {
+          "test": "eGFR",
+          "value": 47,
+          "unit": "mL/min/1.73m2",
+          "date": "2026-04-18"
+        },
+        {
+          "test": "Urine ACR",
+          "value": 34,
+          "unit": "mg/mmol",
+          "date": "2026-11-02"
+        },
+        {
+          "test": "HbA1c",
+          "value": 61,
+          "unit": "mmol/mol",
+          "date": "2026-11-02"
+        },
+        {
+          "test": "Potassium",
+          "value": 5.1,
+          "unit": "mmol/L",
+          "date": "2026-11-02"
+        }
       ],
       "notes": [
-        {"date": "2026-11-05", "author_role": "gp", "title": "Diabetes review", "text": "eGFR down to 41. Discussed referral to renal team. Plan to review metformin dose given renal function. BP 142/86.", "tags": []},
-        {"date": "2026-03-14", "author_role": "psychological_therapist", "title": "Talking therapy session 6", "text": "Grief work after spouse's death in 2025. Sleep improving. Discussed coping strategies and family support. No current risk concerns.", "tags": ["mental_health", "psychotherapy_note"]}
+        {
+          "date": "2026-11-05",
+          "author_role": "gp",
+          "title": "Diabetes review",
+          "text": "eGFR down to 41. Discussed referral to renal team. Plan to review metformin dose given renal function. BP 142/86.",
+          "tags": []
+        },
+        {
+          "date": "2026-03-14",
+          "author_role": "psychological_therapist",
+          "title": "Talking therapy session 6",
+          "text": "Grief work after spouse's death in 2025. Sleep improving. Discussed coping strategies and family support. No current risk concerns.",
+          "tags": [
+            "mental_health",
+            "psychotherapy_note"
+          ]
+        }
       ],
       "social": [
-        {"item": "Smoking", "value": "Never smoked", "date": "2026-11-05"},
-        {"item": "Lives", "value": "Lives alone since 2025, daughter visits weekly", "date": "2026-11-05"}
+        {
+          "item": "Smoking",
+          "value": "Never smoked",
+          "date": "2026-11-05"
+        },
+        {
+          "item": "Lives",
+          "value": "Lives alone since 2025, daughter visits weekly",
+          "date": "2026-11-05"
+        }
       ]
     },
     {
@@ -63,10 +180,21 @@
       "system": "Hospital outpatient letter (scanned, OCR)",
       "exported": "2025-06-20",
       "labs": [
-        {"test": "eGFR", "value": 58, "unit": "mL/min/1.73m2", "date": "2025-06-11"}
+        {
+          "test": "eGFR",
+          "value": 58,
+          "unit": "mL/min/1.73m2",
+          "date": "2025-06-11"
+        }
       ],
       "notes": [
-        {"date": "2025-06-20", "author_role": "specialist", "title": "Diabetes clinic letter", "text": "Kidney function stable at eGFR 58. Continue metformin 1 g twice daily. Review in 12 months.", "tags": []}
+        {
+          "date": "2025-06-20",
+          "author_role": "specialist",
+          "title": "Diabetes clinic letter",
+          "text": "Kidney function stable at eGFR 58. Continue metformin 1 g twice daily. Review in 12 months.",
+          "tags": []
+        }
       ]
     },
     {
@@ -74,8 +202,19 @@
       "system": "Community pharmacy dispensing record",
       "exported": "2026-11-14",
       "medications": [
-        {"name": "Metformin", "dose": "500 mg twice daily", "indication": "Type 2 diabetes", "status": "active", "date": "2026-11-12"},
-        {"name": "Sertraline", "dose": "50 mg once daily", "status": "active", "date": "2026-11-12"}
+        {
+          "name": "Metformin",
+          "dose": "500 mg twice daily",
+          "indication": "Type 2 diabetes",
+          "status": "active",
+          "date": "2026-11-12"
+        },
+        {
+          "name": "Sertraline",
+          "dose": "50 mg once daily",
+          "status": "active",
+          "date": "2026-11-12"
+        }
       ]
     }
   ]

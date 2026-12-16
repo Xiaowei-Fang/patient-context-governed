@@ -103,6 +103,16 @@ def cmd_learn(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_baseline(args: argparse.Namespace) -> int:
+    from . import baseline
+
+    result = baseline.run(repeats=args.repeats)
+    paths = baseline.write_outputs(result)
+    console.print(baseline.to_markdown(result))
+    console.print("Wrote " + ", ".join(str(p.relative_to(p.parents[1])) for p in paths))
+    return 0
+
+
 def cmd_serve(args: argparse.Namespace) -> int:
     import uvicorn
 
@@ -152,6 +162,9 @@ def main(argv: list[str] | None = None) -> int:
     lp = sub.add_parser("learn", help="demo the learning loop: correct a field and a preference, show before/after")
     lp.add_argument("patient", nargs="?", default="SYN-P001", choices=list_patient_ids())
     lp.set_defaults(fn=cmd_learn)
+    bp = sub.add_parser("baseline", help="measure full prompt vs Meko slices; writes results/")
+    bp.add_argument("--repeats", type=int, default=3)
+    bp.set_defaults(fn=cmd_baseline)
     sv = sub.add_parser("serve", help="start the web UI")
     sv.add_argument("--host", default="127.0.0.1")
     sv.add_argument("--port", type=int, default=8000)

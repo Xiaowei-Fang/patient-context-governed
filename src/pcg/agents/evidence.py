@@ -102,7 +102,8 @@ class EvidenceAgent:
                              "(prevents leaking through retrieval).")
         best: dict[str, Citation] = {}
         events = []
-        for q in self.queries_for(view, reason):
+        queries = self.queries_for(view, reason)
+        for q in queries:
             hits = self.meko.kb_search(q, agent_id=AGENT, limit=3)
             for h in hits:
                 fname, meta = self._source_for(h)
@@ -123,6 +124,6 @@ class EvidenceAgent:
             output="; ".join(f"{c.source}" for c in cites) or "no matching guidance",
             reasoning="Queried the Meko knowledge base only with facts visible to this role; returned cited, "
                       "paraphrased public guidance without patient-specific advice.",
-            plan=[f"knowledgebase_search: {e.data['query']}" for e in events], events=events + [],
+            plan=[f"knowledgebase_search: {q}" for q in queries], events=[e for e in events if e is not None],
         )
         return cites

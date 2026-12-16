@@ -1,7 +1,18 @@
 {% extends "base.html" %}
 {% block body %}
-<h1>Measured baseline</h1>
+<h1>Measured baseline: full prompt vs Meko slices</h1>
 {% if not data %}<p class="muted">No results yet. Run <code>pcg baseline</code>.</p>{% else %}
-<p class="muted">{{ data.description }}</p>
+<p class="muted">{{ data.description }} Meko mode: <b>{{ data.meko_mode }}</b> · tokenizer: {{ data.tokenizer }} · {{ data.generated }}</p>
+{% set f = data.totals.full_prompt %}{% set m = data.totals.meko_slices %}
+<div class="grid3" style="grid-template-columns: repeat(4, 1fr); margin-bottom:14px">
+  <div class="card"><div class="muted small">Prompt tokens (5 cases)</div><div class="kpi">{{ '{:,}'.format(m.tokens) }}</div><div class="small muted">vs {{ '{:,}'.format(f.tokens) }} full prompt · <b>{{ '{:.0%}'.format(data.token_reduction) }} fewer</b></div></div>
+  <div class="card"><div class="muted small">Need-to-know completeness</div><div class="kpi">{{ '{:.0%}'.format(m.completeness) }}</div><div class="small muted">vs {{ '{:.0%}'.format(f.completeness) }} full prompt</div></div>
+  <div class="card"><div class="muted small">Withheld items leaked</div><div class="kpi">{{ m.leaks }}</div><div class="small muted">vs {{ f.leaks }} full prompt</div></div>
+  <div class="card"><div class="muted small">Out-of-date values with no warning</div><div class="kpi">{{ m.stale_unflagged }}</div><div class="small muted">vs {{ f.stale_unflagged }} full prompt</div></div>
+</div>
+<img src="/results/baseline.png" alt="Baseline chart" style="width:100%; background:#fff; border:1px solid var(--line); border-radius:10px">
+<table class="t" style="margin-top:14px"><tr><th>Case</th><th>Strategy</th><th>Tokens</th><th>Context latency (ms)</th><th>Completeness</th><th>Leaks</th><th>Stale unflagged</th></tr>
+{% for r in data.rows %}<tr><td>{{ r.patient_id }}</td><td>{{ 'Full prompt' if r.strategy == 'full_prompt' else 'Meko slices' }}</td><td>{{ '{:,}'.format(r.tokens) }}</td><td>{{ r.latency_ms }}</td><td>{{ r.gold_found }}/{{ r.gold_total }}</td><td>{{ r.leaks }}</td><td>{{ r.stale_unflagged }}</td></tr>{% endfor %}
+</table>
 {% endif %}
 {% endblock %}
