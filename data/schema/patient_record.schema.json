@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/pcg/patient_record.schema.json",
+  "title": "Synthetic raw patient record bundle (multi-source export)",
+  "description": "ALL DATA IS FICTIONAL. One bundle per synthetic patient, holding exports from several source systems that may disagree with each other.",
+  "type": "object",
+  "required": ["patient_id", "synthetic", "demographics", "consents", "sources", "handoff"],
+  "additionalProperties": false,
+  "properties": {
+    "patient_id": {"type": "string", "pattern": "^SYN-P[0-9]{3}$"},
+    "synthetic": {"const": true},
+    "scenario": {"type": "string", "description": "Which edge cases this case exercises."},
+    "demographics": {
+      "type": "object",
+      "required": ["name", "dob", "sex", "nhs_number"],
+      "properties": {
+        "name": {"type": "string"},
+        "preferred_name": {"type": "string"},
+        "dob": {"type": "string", "format": "date"},
+        "sex": {"enum": ["F", "M", "X"]},
+        "nhs_number": {"type": "string", "description": "Uses the 999 test range: never a real number."},
+        "address": {"type": "string"},
+        "phone": {"type": "string"},
+        "flags": {"type": "array", "items": {"enum": ["do_not_disclose_address"]}}
+      }
+    },
+    "consents": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "scope", "granted", "date"],
+        "properties": {
+          "id": {"type": "string"},
+          "scope": {"type": "string", "description": "e.g. share:specialist:mental_health"},
+          "granted": {"type": "boolean"},
+          "date": {"type": "string", "format": "date"},
+          "note": {"type": "string"}
+        }
+      }
+    },
+    "handoff": {
+      "type": "object",
+      "description": "The care transition being demonstrated.",
+      "required": ["from_role", "to_specialty", "reason", "task"],
+      "properties": {
+        "from_role": {"type": "string"},
+        "to_specialty": {"type": "string"},
+        "reason": {"type": "string"},
+        "task": {"type": "string", "description": "The question the receiving clinician needs answered."},
+        "gold_facts": {"type": "array", "items": {"type": "string"}, "description": "Labels a complete handoff must contain (used by the baseline)."}
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["source_id", "system", "exported"],
+        "properties": {
+          "source_id": {"type": "string"},
+          "system": {"type": "string"},
+          "exported": {"type": "string", "format": "date"},
+          "problems": {"type": "array", "items": {"$ref": "#/$defs/problem"}},
+          "medications": {"type": "array", "items": {"$ref": "#/$defs/medication"}},
+          "allergies": {"type": "array", "items": {"$ref": "#/$defs/allergy"}},
+          "labs": {"type": "array", "items": {"$ref": "#/$defs/lab"}},
+          "notes": {"type": "array", "items": {"$ref": "#/$defs/note"}},
+          "social": {"type": "array", "items": {"$ref": "#/$defs/social"}}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "problem": {"type": "object", "required": ["name", "status"], "properties": {"name": {"type": "string"}, "onset": {"type": "string"}, "status": {"enum": ["active", "resolved", "historical"]}, "detail": {"type": "string"}}},
+    "medication": {"type": "object", "required": ["name", "dose", "status"], "properties": {"name": {"type": "string"}, "dose": {"type": "string"}, "indication": {"type": "string"}, "status": {"enum": ["active", "stopped"]}, "date": {"type": "string"}}},
+    "allergy": {"type": "object", "required": ["substance"], "properties": {"substance": {"type": "string"}, "reaction": {"type": "string"}, "recorded": {"type": "string"}, "none_known": {"type": "boolean"}}},
+    "lab": {"type": "object", "required": ["test", "value", "date"], "properties": {"test": {"type": "string"}, "value": {"type": ["number", "string"]}, "unit": {"type": "string"}, "date": {"type": "string"}}},
+    "note": {"type": "object", "required": ["date", "author_role", "text"], "properties": {"date": {"type": "string"}, "author_role": {"type": "string"}, "title": {"type": "string"}, "text": {"type": "string"}, "tags": {"type": "array", "items": {"type": "string"}}}},
+    "social": {"type": "object", "required": ["item", "value"], "properties": {"item": {"type": "string"}, "value": {"type": "string"}, "date": {"type": "string"}}}
+  }
+}

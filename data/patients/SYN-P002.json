@@ -1,0 +1,58 @@
+{
+  "patient_id": "SYN-P002",
+  "synthetic": true,
+  "scenario": "Permission conflict. The pharmacist needs the antiretroviral regimen to check interactions, but the HIV diagnosis itself is restricted by the patient's consent. Orthopaedic specialist must not see HIV status.",
+  "demographics": {
+    "name": "Tomasz Brennick",
+    "dob": "1981-09-30",
+    "sex": "M",
+    "nhs_number": "999 000 0002",
+    "address": "3 Quillmoor Court, Exampleton, EX2 0BB",
+    "phone": "07700 900002"
+  },
+  "consents": [
+    {"id": "C-002-1", "scope": "share:specialist:general", "granted": true, "date": "2026-10-01"},
+    {"id": "C-002-2", "scope": "share:any:hiv_status", "granted": false, "date": "2026-10-01", "note": "Patient asks that HIV status is shared only with his GP and HIV clinic."}
+  ],
+  "handoff": {
+    "from_role": "gp",
+    "to_specialty": "orthopaedics",
+    "reason": "Knee osteoarthritis, considering surgery",
+    "task": "Prepare a pre-operative referral handoff: relevant conditions, current medicines, allergies, recent bloods.",
+    "gold_facts": ["Osteoarthritis of right knee", "Antiretroviral", "Naproxen", "Haemoglobin", "Allergy"]
+  },
+  "sources": [
+    {
+      "source_id": "gp-ehr",
+      "system": "GP practice EHR export",
+      "exported": "2026-11-30",
+      "problems": [
+        {"name": "Osteoarthritis of right knee", "onset": "2023-01", "status": "active"},
+        {"name": "HIV infection", "onset": "2016-05", "status": "active", "detail": "Undetectable viral load on treatment; managed by HIV clinic."},
+        {"name": "Asthma (childhood)", "onset": "1988", "status": "resolved"}
+      ],
+      "medications": [
+        {"name": "Bictegravir/emtricitabine/tenofovir alafenamide", "dose": "1 tablet once daily", "indication": "HIV infection", "status": "active", "date": "2019-02-01"},
+        {"name": "Naproxen", "dose": "500 mg twice daily when required", "indication": "Knee pain", "status": "active", "date": "2026-06-01"},
+        {"name": "Omeprazole", "dose": "20 mg once daily", "indication": "Gastric protection", "status": "active", "date": "2026-06-01"}
+      ],
+      "allergies": [
+        {"substance": "No known drug allergies", "none_known": true, "recorded": "2016-05-10"}
+      ],
+      "labs": [
+        {"test": "Haemoglobin", "value": 141, "unit": "g/L", "date": "2026-11-20"},
+        {"test": "eGFR", "value": 88, "unit": "mL/min/1.73m2", "date": "2026-11-20"},
+        {"test": "HIV viral load", "value": "<50", "unit": "copies/mL", "date": "2026-09-14"},
+        {"test": "CD4 count", "value": 712, "unit": "cells/uL", "date": "2026-09-14"}
+      ],
+      "notes": [
+        {"date": "2026-11-28", "author_role": "gp", "title": "Knee review", "text": "Right knee pain limiting walking to 200 m despite physiotherapy and analgesia. X-ray: severe medial joint space loss. Referral to orthopaedics for consideration of knee replacement.", "tags": []},
+        {"date": "2026-09-14", "author_role": "hiv_clinic", "title": "HIV clinic summary", "text": "Viral load undetectable. Continue current regimen. Partner aware.", "tags": ["hiv_status", "sexual_health"]}
+      ],
+      "social": [
+        {"item": "Occupation", "value": "Warehouse supervisor", "date": "2026-11-28"},
+        {"item": "Alcohol", "value": "8 units per week", "date": "2026-11-28"}
+      ]
+    }
+  ]
+}

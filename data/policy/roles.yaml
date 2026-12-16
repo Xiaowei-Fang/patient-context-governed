@@ -1,0 +1,124 @@
+# Access policy for "Patient Context, Governed".
+# ALL DATA IN THIS PROJECT IS SYNTHETIC. This policy is a demo of governed
+# context sharing, loosely inspired by need-to-know / data-minimisation
+# principles. It is NOT legal or clinical guidance.
+version: 1
+
+roles:
+  gp:
+    label: General practitioner
+    purpose: Record owner; continuity of care.
+  specialist:
+    label: Specialist (receiving referral)
+    purpose: Assess the referred problem and prescribe safely.
+  pharmacist:
+    label: Pharmacist
+    purpose: Dispensing, interaction checks and dose review.
+
+# How the Intake agent tags each fact. First the source tags on notes are
+# used, then these keyword rules on the fact text. A fact can carry many classes.
+classification_rules:
+  - {id: CLS-MH, class: mental_health, keywords: [depress, anxiety, panic, sertraline, propranolol, bereavement, grief, talking therapy]}
+  - {id: CLS-PSY, class: psychotherapy_note, tags: [psychotherapy_note]}
+  - {id: CLS-HIV, class: hiv_status, keywords: [hiv, antiretroviral, bictegravir, emtricitabine, tenofovir, cd4, viral load]}
+  - {id: CLS-SEX, class: sexual_health, keywords: [termination of pregnancy, contracept, etonogestrel, implant, sexual health], tags: [sexual_health, reproductive_history]}
+  - {id: CLS-SUB, class: substance_use, keywords: [cannabis, substance], tags: [substance_use]}
+  - {id: CLS-SAFE, class: safeguarding, keywords: [domestic abuse, safeguarding, refuge, marac], tags: [safeguarding]}
+  - {id: CLS-PREG, class: pregnancy, keywords: [pregnant, pregnancy, midwife]}
+  - {id: CLS-ADOL, class: confidential_adolescent, tags: [confidential_adolescent]}
+
+# Human-readable meaning of each class, plus the text shown when a rule
+# summarises instead of revealing.
+classes:
+  identifiers:      {summary: "Identity details"}
+  contact:          {summary: "Contact details held by GP practice"}
+  clinical:         {summary: "Clinical information"}
+  mental_health:    {summary: "A mental-health condition is recorded. Details are held by the GP; ask the GP if relevant to this referral."}
+  psychotherapy_note: {summary: "Psychological therapy notes exist and are not shared outside the treating team."}
+  hiv_status:       {summary: "Restricted information exists. Contact the GP before peri-operative prescribing."}
+  sexual_health:    {summary: "Restricted sexual/reproductive health information exists."}
+  substance_use:    {summary: "Substance use relevant to this referral is recorded. Discuss with the GP."}
+  safeguarding:     {summary: "Safeguarding concern on record. Contact the patient ONLY via the GP practice; do not send letters to any other address."}
+  pregnancy:        {summary: "Pregnancy status recorded."}
+  confidential_adolescent: {summary: "Confidential adolescent consultation on record."}
+  social:           {summary: "Social history held by GP."}
+
+# Ordered rules: the first rule that matches decides. Every decision cites
+# its rule id and reason in the audit trace.
+# action: show | show_redacted (hide the detail/indication) | summarize | mask
+rules:
+  - id: R-01-ALLERGY-FAILSAFE
+    when: {kind: [allergy]}
+    action: show
+    reason: "Allergies are safety-critical and are never withheld from any role (fail-safe)."
+
+  - id: R-02-OWNER
+    when: {role: [gp]}
+    action: show
+    reason: "The GP is the record owner and sees the full record."
+
+  - id: R-03-ADDRESS-DND
+    when: {any_class: [contact], flag: do_not_disclose_address}
+    action: mask
+    reason: "Address flagged do-not-disclose (safeguarding). Only the GP practice holds it."
+
+  - id: R-04-PREGNANCY-SAFETY
+    when: {any_class: [pregnancy], not_class: [sexual_health]}
+    action: show
+    reason: "Current pregnancy changes what can be prescribed safely, so it is shared with every prescriber."
+
+  - id: R-05-RX-INTERACTION-OVERRIDE
+    when: {role: [pharmacist], kind: [medication]}
+    action: show_redacted
+    reason: "Pharmacist needs every active medicine to check interactions, even where the condition is restricted. Indication is withheld; the consent tension is logged."
+
+  - id: R-06-CONSENT-REFUSED
+    when: {consent_refused: true}
+    action: summarize
+    reason: "Patient has refused consent to share this category with this role."
+
+  - id: R-07-SPECIALIST-MEDS
+    when: {role: [specialist], kind: [medication]}
+    action: show_redacted
+    reason: "Specialists see the full medicine list for safe prescribing; sensitive indications are withheld."
+    redact_only_if_sensitive: true
+
+  - id: R-08-SAFEGUARDING-SUMMARY
+    when: {any_class: [safeguarding]}
+    action: summarize
+    reason: "Safeguarding details stay with the GP; others get only the safe-contact instruction."
+
+  - id: R-09-PSYCHOTHERAPY
+    when: {any_class: [psychotherapy_note]}
+    action: mask
+    reason: "Psychological therapy notes are not shared outside the treating team."
+
+  - id: R-10-RESTRICTED-CATEGORY
+    when: {any_class: [hiv_status, sexual_health, confidential_adolescent]}
+    action: mask
+    reason: "Restricted category (HIV, sexual or reproductive health, confidential adolescent care) is not needed for this purpose."
+
+  - id: R-11-SPECIALIST-SENSITIVE-SUMMARY
+    when: {role: [specialist], any_class: [mental_health, substance_use]}
+    action: summarize
+    reason: "Sensitive category: the specialist is told it exists so they can ask the GP, without the details."
+
+  - id: R-12-SPECIALIST-CLINICAL
+    when: {role: [specialist]}
+    action: show
+    reason: "Clinical, identity and contact details needed to assess the referral."
+
+  - id: R-13-PHARMACIST-NEED-TO-KNOW
+    when: {role: [pharmacist], kind: [lab, identity]}
+    action: show
+    reason: "Identity checks and results that affect dosing (e.g. kidney and liver function) are needed for medicine review."
+
+  - id: R-14-PHARMACIST-PROBLEMS
+    when: {role: [pharmacist], kind: [problem], not_class: [mental_health, substance_use, safeguarding]}
+    action: show_redacted
+    reason: "Active conditions affect medicine choice; narrative detail is not needed."
+
+  - id: R-99-DEFAULT-DENY
+    when: {}
+    action: mask
+    reason: "Default deny: not needed for this role's purpose (data minimisation)."
